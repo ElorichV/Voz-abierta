@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import os
+from collections import Counter
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock
@@ -159,3 +160,43 @@ class SampleCollector:
             return {str(k): int(v) for k, v in sorted(counts.items())}
         except Exception:
             return {}
+
+    def export_imported_samples(self, source: str, samples: list[dict]) -> None:
+        """Completa las filas recuperadas del checkpoint conservando el CSV previo."""
+        for kind, path, prefix, dim in (
+            ("static", self.static_csv_path, "f", STATIC_FEATURE_DIM),
+            ("dynamic", self.dynamic_csv_path, "d", DYNAMIC_FEATURE_DIM),
+        ):
+            selected = [item for item in samples if item["kind"] == kind]
+            if not selected:
+                continue
+            feature_cols = [f"{prefix}_{i}" for i in range(dim)]
+            header = ["label", *feature_cols, *METADATA_DEFAULTS]
+            pending = Counter(
+                (item["label"], *(f"{value:.6f}" for value in item["features"]),
+                 "", "", source, item["handedness"]) for item in selected
+            )
+            with _CSV_LOCK, NamedTemporaryFile(
+                "w", newline="", encoding="utf-8", dir=path.parent, delete=False,
+            ) as out:
+                temp = Path(out.name)
+                try:
+                    writer = csv.writer(out)
+                    writer.writerow(header)
+                    if path.exists() and path.stat().st_size:
+                        with path.open(newline="", encoding="utf-8-sig") as existing:
+                            for row in csv.DictReader(existing):
+                                data = {**METADATA_DEFAULTS, **row}
+                                values = tuple(data[column] for column in header)
+                                writer.writerow(values)
+                                if pending[values]:
+                                    pending[values] -= 1
+                    if any(pending.values()):
+                        for values, count in pending.items():
+                            for _ in range(count):
+                                writer.writerow(values)
+                        out.close()
+                        os.replace(temp, path)
+                finally:
+                    out.close()
+                    temp.unlink(missing_ok=True)

@@ -56,14 +56,20 @@ def test_importer_cli_exports_only_landmark_vectors(tmp_path, monkeypatch, capsy
     monkeypatch.setattr(importer.cv2, "VideoCapture", Capture)
     out = tmp_path / "out"
     static_csv, dynamic_csv = out / "static.csv", out / "dynamic.csv"
-    assert importer.main([
+    args = [
         str(root), "--source", "Banco Local",
         "--static-csv", str(static_csv), "--dynamic-csv", str(dynamic_csv),
-    ]) == 0
+        "--db", str(tmp_path / "corpus.db"), "--batch-size", "2",
+    ]
+    assert importer.main(args) == 0
     assert "Muestras estáticas: 2; dinámicas: 2; archivos omitidos: 1." in capsys.readouterr().out
     assert captures == {".gif": True, ".mp4": True}
     assert closed_trackers == [True]
     assert set(out.iterdir()) == {static_csv, dynamic_csv}
+    static_csv.unlink()
+    assert importer.main([*args, "--resume"]) == 0
+    assert "Muestras estáticas: 0; dinámicas: 0; archivos omitidos: 0." in capsys.readouterr().out
+    assert closed_trackers == [True]
 
     for path, prefix, label, dimension in (
         (static_csv, "f", "A", STATIC_FEATURE_DIM),
@@ -80,3 +86,13 @@ def test_importer_cli_exports_only_landmark_vectors(tmp_path, monkeypatch, capsy
             features = [float(row[f"{prefix}_{i}"]) for i in range(dimension)]
             assert np.isfinite(features).all()
             assert np.linalg.norm(features) > 0
+
+    with static_csv.open(newline="", encoding="utf-8") as stream:
+        reader = csv.DictReader(stream)
+        legacy = {**next(reader), "label": "B"}
+        header = reader.fieldnames
+    with static_csv.open("a", newline="", encoding="utf-8") as stream:
+        csv.DictWriter(stream, fieldnames=header).writerow(legacy)
+    assert importer.main([*args, "--resume"]) == 0
+    with static_csv.open(newline="", encoding="utf-8") as stream:
+        assert [row["label"] for row in csv.DictReader(stream)] == ["A", "A", "B"]

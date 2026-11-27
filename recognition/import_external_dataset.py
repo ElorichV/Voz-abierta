@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from pathlib import Path
+from time import monotonic
 
 import cv2
+import numpy as np
 
 from app.config import load_config
+from avatar.corpus_store import CorpusStore
+from avatar.ingestion import add_batch_arguments, batches, digest, file_digest, select_items
+from features.landmarks import extract_dynamic_features, normalize_hand_landmarks
 from perception.mediapipe_tracker import PerceptionTracker
 from recognition.collector import SampleCollector
 from recognition.profiles import recognition_profile
@@ -16,8 +22,7 @@ IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png"}
 VIDEO_EXTENSIONS = {".gif", ".mp4"}
 
 
-def _save_clip(path: Path, label: str, source: str, tracker: PerceptionTracker,
-               collector: SampleCollector) -> bool:
+def _clip_features(path: Path, tracker: PerceptionTracker, canonical_hand: str):
     capture = cv2.VideoCapture(str(path))
     best_frames, frames = [], []
     best_hand = handedness = None
@@ -44,9 +49,61 @@ def _save_clip(path: Path, label: str, source: str, tracker: PerceptionTracker,
     finally:
         capture.release()
     if len(best_frames) < 2:
-        return False
-    collector.save_dynamic_sequence(label, best_frames, best_hand, source=source)
-    return True
+        return None, None
+    return extract_dynamic_features(best_frames, best_hand, canonical_hand), best_hand
+
+
+def _prefix(source: str, canonical_hand: str, stats_only: bool) -> str:
+    kind = "dataset-counts" if stats_only else "dataset"
+    return f"{kind}:{digest(source)}:{canonical_hand}:"
+
+
+def dataset_counts(store: CorpusStore, source: str, canonical_hand: str) -> dict:
+    entries = store.checkpoints(_prefix(source, canonical_hand, True)).values()
+    return dict(sorted(Counter(
+        row["payload"]["label"] for row in entries if row["payload"] is not None
+    ).items()))
+
+
+def count_landmark_sequences(root: Path, source: str, store: CorpusStore, *,
+                             batch_size: int, limit: int | None, resume: bool) -> dict[str, int]:
+    """Cuenta secuencias NumPy ya extraídas de una carpeta clase/secuencia/cuadro.npy."""
+    if not root.is_dir():
+        raise ValueError("La entrada debe ser una carpeta local.")
+    prefix = f"dataset-sequences:{digest(source)}:"
+    groups = (
+        (label.name.strip().upper(), sorted(group.glob("*.npy")))
+        for label in sorted(root.iterdir()) if label.is_dir()
+        for group in sorted(label.iterdir()) if group.is_dir()
+    )
+    items = (
+        (prefix + digest(label + ":" + ":".join(file_digest(frame) for frame in frames)), (label, frames))
+        for label, frames in groups if label and frames
+    )
+    seen = set(store.checkpoints(prefix))
+    selected = select_items(items, seen, limit, resume)
+    for number, batch in enumerate(batches(selected, batch_size), 1):
+        records = []
+        for key, (label, frames) in batch:
+            if key in seen:
+                continue
+            seen.add(key)
+            valid = True
+            for path in frames:
+                try:
+                    frame = np.load(path, allow_pickle=False)
+                    valid = (isinstance(frame, np.ndarray) and frame.ndim in (1, 2)
+                             and frame.size > 0 and frame.dtype.kind in "fiu" and np.isfinite(frame).all())
+                except (OSError, ValueError, EOFError):
+                    valid = False
+                if not valid:
+                    break
+            records.append((key, int(valid), {"label": label} if valid else None))
+        store.save_checkpoints(records)
+        count = sum(record[1] for record in records)
+        print(f"[landmarks lote {number}] +{count} secuencias | omitidas: {len(batch) - count}", flush=True)
+    entries = store.checkpoints(prefix).values()
+    return dict(sorted(Counter(row["payload"]["label"] for row in entries if row["payload"]).items()))
 
 
 def import_dataset(
@@ -56,6 +113,11 @@ def import_dataset(
     *,
     label: str | None = None,
     models_dir: str | Path = "models/mediapipe",
+    store: CorpusStore | None = None,
+    batch_size: int = 25,
+    limit: int | None = None,
+    resume: bool = False,
+    stats_only: bool = False,
 ) -> dict[str, int]:
     """Usa el primer subdirectorio como etiqueta, salvo que se indique label."""
     root = Path(root)
@@ -64,6 +126,8 @@ def import_dataset(
     source = source.strip()
     if not source or (label is not None and not label.strip()):
         raise ValueError("El nombre del dataset y la etiqueta no pueden estar vacíos.")
+    if source.casefold() in ("community", "local"):
+        raise ValueError("Usa un nombre de dataset distinto de community y local.")
 
     counts = {"static": 0, "dynamic": 0, "skipped": 0}
     paths = [
@@ -72,29 +136,63 @@ def import_dataset(
     ]
     if label is None and any(path.parent == root for path in paths):
         raise ValueError("Organiza los medios en subcarpetas por etiqueta o usa --label.")
-    if not paths:
-        return counts
+    store = store or CorpusStore()
+    prefix = _prefix(source, collector.canonical_hand, stats_only)
+    checkpoints = store.checkpoints(prefix)
+    samples = [entry["payload"] for entry in checkpoints.values() if entry["payload"] is not None]
+    if samples and not stats_only:
+        collector.export_imported_samples(source, samples)
 
-    tracker = PerceptionTracker(models_dir=models_dir, enable_face=False, enable_pose=False)
+    items = (
+        (prefix + digest(f"{path.suffix.lower()}:{sample_label}:{file_digest(path)}"), (path, sample_label))
+        for path in paths
+        if (sample_label := (label or path.relative_to(root).parts[0]).strip().upper())
+    )
+    tracker = None
+    seen = set(checkpoints)
+    staged, batch_no, since = [], 0, monotonic()
+
+    def commit_batch():
+        nonlocal batch_no, since
+        store.save_checkpoints((key, int(item is not None), item) for key, item in staged)
+        if not stats_only:
+            samples.extend(item for _, item in staged if item is not None)
+            collector.export_imported_samples(source, samples)
+        batch_no += 1
+        valid = sum(item is not None for _, item in staged)
+        print(f"[dataset lote {batch_no}] +{valid} muestras | omitidos: {len(staged) - valid}", flush=True)
+        staged.clear()
+        since = monotonic()
+
     try:
-        for path in paths:
-            sample_label = label if label is not None else path.relative_to(root).parts[0]
+        for key, (path, sample_label) in select_items(items, seen, limit, resume):
+            seen.add(key)
+            if tracker is None:
+                tracker = PerceptionTracker(models_dir=models_dir, enable_face=False, enable_pose=False)
+            kind = "static" if path.suffix.lower() in IMAGE_EXTENSIONS else "dynamic"
             if path.suffix.lower() in IMAGE_EXTENSIONS:
                 frame = cv2.imread(str(path))
                 hand = tracker.process_frame(frame).primary_hand if frame is not None else None
-                if hand is None:
-                    counts["skipped"] += 1
-                    continue
-                collector.save_static_sample(
-                    sample_label, hand.landmarks, hand.handedness, source=source,
-                )
-                counts["static"] += 1
-            elif _save_clip(path, sample_label, source, tracker, collector):
-                counts["dynamic"] += 1
+                handedness = hand.handedness if hand is not None else None
+                features = normalize_hand_landmarks(hand.landmarks, handedness, collector.canonical_hand) if hand else None
             else:
+                features, handedness = _clip_features(path, tracker, collector.canonical_hand)
+            if features is None or not np.isfinite(features).all():
                 counts["skipped"] += 1
+                staged.append((key, None))
+            else:
+                counts[kind] += 1
+                payload = {"label": sample_label}
+                if not stats_only:
+                    payload.update(kind=kind, handedness=handedness, features=features.tolist())
+                staged.append((key, payload))
+            if len(staged) >= batch_size or monotonic() - since >= 20:
+                commit_batch()
+        if staged:
+            commit_batch()
     finally:
-        tracker.close()
+        if tracker is not None:
+            tracker.close()
     return counts
 
 
@@ -106,6 +204,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", default="config.yaml")
     parser.add_argument("--static-csv", type=Path, help="Ruta de salida del CSV estático.")
     parser.add_argument("--dynamic-csv", type=Path, help="Ruta de salida del CSV dinámico.")
+    add_batch_arguments(parser)
     args = parser.parse_args(argv)
     try:
         config = load_config(args.config)
@@ -118,6 +217,7 @@ def main(argv: list[str] | None = None) -> int:
         counts = import_dataset(
             args.root, args.source, collector, label=args.label,
             models_dir=config.get("perception", {}).get("models_dir", "models/mediapipe"),
+            store=CorpusStore(args.db), batch_size=args.batch_size, limit=args.limit, resume=args.resume,
         )
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
