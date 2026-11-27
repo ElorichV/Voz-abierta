@@ -45,3 +45,23 @@ def test_corpus_rejects_invalid_state_and_review(tmp_path):
     with pytest.raises(ValueError, match="Calificación"):
         corpus.review(sign_id, "publicado", "Intérprete", "")
     assert corpus.list_signs()[0]["estado"] == "extraido"
+
+
+def test_ingestion_deduplicates_without_overwriting_reviews_and_checkpoints_batches(tmp_path):
+    path = tmp_path / "corpus.db"
+    store = CorpusStore(path)
+    row = {"termino": "hola", "glosa": "HOLA", "fuente": "Prueba",
+           "url_origen": "https://example.org/sign", "licencia": "CC0", "estado": "aprobado"}
+    assert store.ingest_batch([("test:page:1", [row])]) == (1, 0)
+    [sign] = store.list_signs("pendiente_revision")
+    store.review(sign["id"], "aprobado", "int_1", "")
+    assert store.ingest_batch([("test:page:1", [row]), ("test:page:2", [row])]) == (0, 2)
+    with pytest.raises(ValueError):
+        store.ingest_batch([("test:page:3", [{**row, "termino": "adiós", "glosa": "ADIÓS"}]),
+                            ("test:page:4", [{**row, "licencia": ""}])])
+    store = CorpusStore(path)
+    records = store.checkpoints("test:")
+    assert [(key, item["status"], item["items_count"]) for key, item in records.items()] == [
+        ("test:page:1", "completed", 1), ("test:page:2", "completed", 0),
+    ]
+    assert store.counts_by_source() == [{"fuente": "Prueba", "estado": "aprobado", "count": 1}]

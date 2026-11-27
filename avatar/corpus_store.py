@@ -32,7 +32,22 @@ CREATE TABLE IF NOT EXISTS senas (
     notas_interprete TEXT,
     version INTEGER NOT NULL DEFAULT 1,
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-)
+);
+CREATE INDEX IF NOT EXISTS senas_glosa_fuente ON senas(glosa COLLATE NOCASE, fuente COLLATE NOCASE);
+CREATE TABLE IF NOT EXISTS ingestion_checkpoints (
+    source_key TEXT PRIMARY KEY,
+    status TEXT NOT NULL,
+    items_count INTEGER NOT NULL,
+    payload TEXT,
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+"""
+
+SIGN_INSERT = """
+INSERT INTO senas (
+    termino, glosa, variante_regional, categoria, descripcion_movimiento,
+    media_urls, fuente, url_origen, licencia, estado
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 """
 
 
@@ -43,7 +58,86 @@ class CorpusStore:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as connection, connection:
-            connection.execute(SCHEMA)
+            connection.executescript(SCHEMA)
+
+    def checkpoints(self, prefix: str) -> dict[str, dict]:
+        """Carga los resultados de una fuente sin volver a abrir sus medios."""
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                "SELECT * FROM ingestion_checkpoints WHERE substr(source_key, 1, ?) = ? ORDER BY source_key",
+                (len(prefix), prefix),
+            )
+            return {
+                row["source_key"]: {
+                    "status": row["status"], "items_count": row["items_count"],
+                    "payload": json.loads(row["payload"]) if row["payload"] is not None else None,
+                }
+                for row in rows
+            }
+
+    @staticmethod
+    def _checkpoint(connection, source_key, count, payload=None):
+        connection.execute(
+            """INSERT INTO ingestion_checkpoints (source_key, status, items_count, payload)
+               VALUES (?, 'completed', ?, ?) ON CONFLICT(source_key) DO NOTHING""",
+            (source_key, count, json.dumps(payload, ensure_ascii=False) if payload is not None else None),
+        )
+
+    def save_checkpoints(self, records) -> None:
+        """Guarda un lote de resultados numéricos o vacíos en una transacción."""
+        with closing(self._connect()) as connection, connection:
+            for key, count, payload in records:
+                self._checkpoint(connection, key, count, payload)
+
+    def ingest_batch(self, items) -> tuple[int, int]:
+        """Inserta señas pendientes y sus checkpoints en la misma transacción."""
+        inserted = skipped = 0
+        with closing(self._connect()) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+            for key, signs in items:
+                if connection.execute(
+                    "SELECT 1 FROM ingestion_checkpoints WHERE source_key = ?", (key,),
+                ).fetchone():
+                    skipped += len(signs)
+                    continue
+                added = 0
+                for sign in signs:
+                    term = sign["termino"].strip()
+                    gloss = (sign.get("glosa") or term).strip().upper()
+                    source, url, license_name = (sign[k].strip() for k in ("fuente", "url_origen", "licencia"))
+                    if not all((term, gloss, source, url, license_name)):
+                        raise ValueError("La seña ingerida requiere término, glosa, fuente, URL y licencia.")
+                    duplicate = connection.execute(
+                        "SELECT 1 FROM senas WHERE glosa = ? COLLATE NOCASE AND fuente = ? COLLATE NOCASE",
+                        (gloss, source),
+                    ).fetchone()
+                    if duplicate:
+                        skipped += 1
+                        continue
+                    connection.execute(SIGN_INSERT, (
+                        term, gloss, sign.get("variante_regional", ""), sign.get("categoria", ""),
+                        sign.get("descripcion_movimiento", ""),
+                        json.dumps(sign.get("media_urls", []), ensure_ascii=False),
+                        source, url, license_name, "pendiente_revision",
+                    ))
+                    added += 1
+                self._checkpoint(connection, key, added)
+                inserted += added
+        return inserted, skipped
+
+    def counts_by_source(self) -> list[dict]:
+        """Cuenta el inventario por fuente y estado sin devolver descripciones."""
+        with closing(self._connect()) as connection:
+            return [dict(row) for row in connection.execute(
+                "SELECT fuente, estado, COUNT(*) AS count FROM senas "
+                "GROUP BY fuente, estado ORDER BY fuente, estado"
+            )]
+
+    def signs_from(self, source: str) -> list[dict]:
+        with closing(self._connect()) as connection:
+            return [self._record(row) for row in connection.execute(
+                "SELECT * FROM senas WHERE fuente = ? ORDER BY id", (source,),
+            )]
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path)
@@ -76,15 +170,11 @@ class CorpusStore:
             raise ValueError("media_urls debe ser una lista de cadenas.")
         with closing(self._connect()) as connection, connection:
             result = connection.execute(
-                """
-                INSERT INTO senas (
-                    termino, glosa, variante_regional, categoria, descripcion_movimiento,
-                    media_urls, fuente, url_origen, licencia
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
+                SIGN_INSERT,
                 (
                     termino.strip(), glosa, variante_regional, categoria, descripcion_movimiento,
                     json.dumps(list(media_urls), ensure_ascii=False), fuente, url_origen, licencia,
+                    "extraido",
                 ),
             )
             return result.lastrowid
