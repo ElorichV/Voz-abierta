@@ -158,6 +158,31 @@ Todo vive en [`config.yaml`](config.yaml): cámara, umbrales de MediaPipe, alfab
 
 ---
 
+## Corpus y aportes locales
+
+Inicia `python -m avatar.server` en localhost. Los endpoints son para uso local; no cuentan con
+autenticación y no deben exponerse en una red pública.
+
+- Agrega un registro al catálogo con `avatar.corpus_store.CorpusStore().add_extracted(termino="hola")`.
+  Queda en `extraido` y no cambia las animaciones publicadas del avatar.
+- `GET /api/corpus/review?estado=extraido` lista señas por estado. Sin filtro lista todo el catálogo.
+- `POST /api/corpus/review` recibe un objeto JSON con `id`, `calificacion`, `revisor` y
+  `notas_interprete`. `ajustes` devuelve la seña a `pendiente_revision`.
+- `POST /api/community/sample` recibe JSON con `participant_id` (seudónimo), `session_id`,
+  `consent_accepted: true`, `label` y `landmarks`. Envía 21 puntos de una mano en 2D o 3D, o
+  de 2 a 60 cuadros de la misma mano. `handedness` es opcional (`Right` o `Left`). Solo se
+  guardan características numéricas y metadatos de la muestra en los CSV del perfil LSM.
+
+Para importar un banco público con licencia compatible, organiza los archivos en subcarpetas por
+etiqueta (o usa `--label` si todos comparten una) y ejecuta:
+
+```bash
+python -m recognition.import_external_dataset ./banco-lsm --source nombre_dataset
+```
+
+Las imágenes JPG y PNG producen muestras estáticas; los GIF y MP4 producen secuencias dinámicas.
+Se usa una mano por muestra. No se copian imágenes, videos ni rutas de los archivos de origen al CSV.
+
 ## Calidad
 
 ```powershell

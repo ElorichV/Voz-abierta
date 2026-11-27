@@ -132,7 +132,7 @@ class SampleCollector:
     ) -> None:
         if (len(existing) != len(set(existing)) or not set(feature_header) <= set(existing)
                 or not set(existing) <= set(header)):
-            raise ValueError(f"Encabezado incompatible en '{path}'.")
+            raise ValueError("Encabezado CSV incompatible.")
         temp_path = None
         try:
             with path.open(newline="", encoding="utf-8-sig") as original, NamedTemporaryFile(
