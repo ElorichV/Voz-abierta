@@ -113,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
     }
     if args.pdf_url:
         try:
-            with TemporaryDirectory(prefix="voz-lsm-", dir="/tmp") as tmp:
+            with TemporaryDirectory(prefix="voz-lsm-") as tmp:
                 source_path = args.pdf or Path(tmp) / "manos_con_voz.pdf"
                 if args.pdf is None:
                     _download_pdf(args.pdf_url, source_path)
