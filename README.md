@@ -282,8 +282,23 @@ Reentrenar configuraciones: `python -m avatar.train --hf-asl --csv data/lsm_land
 (`--hf-asl` descarga el dataset público *ASL Static Landmarks v1*, CC-BY-4.0; el CSV propio sale de
 `python -m app collect --alphabet LSM`). Después: `python -m avatar.handshapes`.
 
-Ampliar el léxico desde un PDF: `python -m avatar.ingest_pdf diccionario.pdf --fuente "Manos con Voz (SEP/CONAPRED, 2011)"`.
+Para indexar el catálogo local de LSM en SQLite, ejecuta `python scripts/load_lsm_databases.py --limit 15`;
+continúa con `python scripts/load_lsm_databases.py --resume`. El límite se aplica por fuente y los
+registros nuevos quedan pendientes de revisión. El [informe de ingesta](docs/corpus_ingestion_summary.json)
+indica qué fuentes se pudieron cargar.
+
+Para ampliar el léxico desde un PDF, pasa al orquestador `--pdf-url` (URL oficial) y
+`--pdf-license` (licencia verificada). Si ya tienes el PDF, agrega `--pdf /ruta/diccionario.pdf`
+para evitar descargarlo de nuevo. Para un banco local, usa `--dataset`, `--dataset-source`,
+`--dataset-url` y `--dataset-license`; el orquestador solo registra conteos por clase.
+Para landmarks ya extraídos, usa `--dataset-format npy-sequences` con carpetas
+`clase/secuencia/cuadro.npy`, en lugar de volver a procesar imágenes o videos.
 Las entradas sin `keyframes` se animan a partir de `descripcion_movimiento`.
+
+Para planear una ingesta web sin credenciales, usa
+`python -m avatar.ingest_firecrawl --dry-run --fuente FUENTE --licencia LICENCIA URL`.
+Markdown es el modo por defecto; `--use-json-llm` habilita el modo JSON de mayor coste. El
+presupuesto se contabiliza en la caché de la base SQLite, incluidos los intentos de resultado incierto.
 
 **Limitaciones.** Las configuraciones LSM se inicializan con landmarks de ASL donde la forma de la mano
 coincide; conviene recapturar el alfabeto LSM con `python -m app collect` y reentrenar. Las 80 señas del

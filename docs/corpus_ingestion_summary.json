@@ -1,0 +1,34 @@
+{
+  "corpus": [
+    {
+      "fuente": "alphabet_lsm.json",
+      "estado": "pendiente_revision",
+      "count": 35
+    },
+    {
+      "fuente": "lexicon_lsm.json",
+      "estado": "pendiente_revision",
+      "count": 80
+    }
+  ],
+  "diccionario_oficial": {
+    "fuente": "Manos con Voz (SEP/CONAPRED, 2011)",
+    "url_origen": "https://www.conapred.org.mx/documentos_cedoc/DiccioSenas_ManosVoz_ACCSS.pdf",
+    "estado": "omitido",
+    "url_alternativa": "https://www.gob.mx/cms/uploads/attachment/file/200047/DiccioSenas_ManosVoz_ACCSS.pdf",
+    "motivo": "La URL de CONAPRED agotó el tiempo de espera; la copia candidata de gob.mx respondió HTTP 404. No se verificó una descarga oficial ni su licencia."
+  },
+  "dataset_externo": {
+    "estado": "procesado",
+    "fuente": "MSL-150 (muestra GitHub, Armando de Jesús Becerril Carrillo)",
+    "url_origen": "https://github.com/armandobecerril/MSL-150-Dataset/tree/5e0651f11b09096d66402f4dc606418a737d696a/data/sample_npy",
+    "licencia": "CC-BY-4.0",
+    "clases": {
+      "AMBULANCIA": 11,
+      "DOCTOR": 15,
+      "DOLOR": 20,
+      "HOY": 20,
+      "YO": 20
+    }
+  }
+}
