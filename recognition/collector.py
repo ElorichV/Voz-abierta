@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import csv
+import os
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+from threading import Lock
 from typing import Sequence
 
 import numpy as np
@@ -15,6 +18,9 @@ from features.landmarks import (
     extract_dynamic_features,
     normalize_hand_landmarks,
 )
+
+METADATA_DEFAULTS = {"user_id": "", "session_id": "", "source": "local", "handedness": ""}
+_CSV_LOCK = Lock()
 
 
 def get_collection_guidance(current_idx: int, total_target: int, is_dynamic: bool = False) -> str:
@@ -54,6 +60,10 @@ class SampleCollector:
         label: str,
         landmarks: Sequence[Sequence[float]] | np.ndarray,
         handedness: str = "Right",
+        *,
+        user_id: str = "",
+        session_id: str = "",
+        source: str = "local",
     ) -> np.ndarray:
         """Normaliza los 21 landmarks de una mano y añade una fila al CSV estático."""
         feat = normalize_hand_landmarks(
@@ -61,7 +71,10 @@ class SampleCollector:
             handedness=handedness,
             canonical_hand=self.canonical_hand,
         )
-        self._append_row(self.static_csv_path, label.strip().upper(), feat, STATIC_FEATURE_DIM, "f")
+        self._append_row(
+            self.static_csv_path, label.strip().upper(), feat, STATIC_FEATURE_DIM, "f",
+            (user_id, session_id, source, handedness),
+        )
         return feat
 
     def save_dynamic_sequence(
@@ -69,6 +82,10 @@ class SampleCollector:
         label: str,
         frames_landmarks: Sequence[Sequence[Sequence[float]] | np.ndarray],
         handedness: str = "Right",
+        *,
+        user_id: str = "",
+        session_id: str = "",
+        source: str = "local",
     ) -> np.ndarray:
         """Extrae características de una ventana temporal y añade una fila al CSV dinámico."""
         feat = extract_dynamic_features(
@@ -77,7 +94,8 @@ class SampleCollector:
             canonical_hand=self.canonical_hand,
         )
         self._append_row(
-            self.dynamic_csv_path, label.strip().upper(), feat, DYNAMIC_FEATURE_DIM, "d"
+            self.dynamic_csv_path, label.strip().upper(), feat, DYNAMIC_FEATURE_DIM, "d",
+            (user_id, session_id, source, handedness),
         )
         return feat
 
@@ -88,15 +106,47 @@ class SampleCollector:
         features: np.ndarray,
         expected_dim: int,
         prefix: str,
+        metadata: tuple[str, str, str, str],
     ) -> None:
-        file_exists = csv_path.exists() and csv_path.stat().st_size > 0
-        with csv_path.open("a", newline="", encoding="utf-8") as fh:
-            writer = csv.writer(fh)
-            if not file_exists:
-                header = ["label"] + [f"{prefix}_{i}" for i in range(expected_dim)]
-                writer.writerow(header)
-            row = [label] + [f"{float(v):.6f}" for v in features]
-            writer.writerow(row)
+        if not np.isfinite(features).all():
+            raise ValueError("Las características deben ser números finitos.")
+        feature_header = ["label", *(f"{prefix}_{i}" for i in range(expected_dim))]
+        header = [*feature_header, *METADATA_DEFAULTS]
+        row = [label, *(f"{float(v):.6f}" for v in features), *metadata]
+        with _CSV_LOCK:
+            file_exists = csv_path.exists() and csv_path.stat().st_size > 0
+            if file_exists:
+                with csv_path.open(newline="", encoding="utf-8-sig") as fh:
+                    existing_header = next(csv.reader(fh), [])
+                if existing_header != header:
+                    SampleCollector._upgrade_header(csv_path, existing_header, header, feature_header)
+            with csv_path.open("a", newline="", encoding="utf-8") as fh:
+                writer = csv.writer(fh)
+                if not file_exists:
+                    writer.writerow(header)
+                writer.writerow(row)
+
+    @staticmethod
+    def _upgrade_header(
+        path: Path, existing: list[str], header: list[str], feature_header: list[str]
+    ) -> None:
+        if (len(existing) != len(set(existing)) or not set(feature_header) <= set(existing)
+                or not set(existing) <= set(header)):
+            raise ValueError(f"Encabezado incompatible en '{path}'.")
+        temp_path = None
+        try:
+            with path.open(newline="", encoding="utf-8-sig") as original, NamedTemporaryFile(
+                mode="w", newline="", encoding="utf-8", dir=path.parent, delete=False
+            ) as upgraded:
+                temp_path = Path(upgraded.name)
+                writer = csv.DictWriter(upgraded, fieldnames=header)
+                writer.writeheader()
+                for row in csv.DictReader(original):
+                    writer.writerow({**METADATA_DEFAULTS, **row})
+            os.replace(temp_path, path)
+        finally:
+            if temp_path is not None:
+                temp_path.unlink(missing_ok=True)
 
     def count_samples_by_label(self, is_dynamic: bool = False) -> dict[str, int]:
         """Devuelve el conteo de muestras almacenadas por cada letra."""
@@ -109,4 +159,3 @@ class SampleCollector:
             return {str(k): int(v) for k, v in sorted(counts.items())}
         except Exception:
             return {}
-

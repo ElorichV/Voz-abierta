@@ -2,18 +2,21 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
-from sklearn.model_selection import train_test_split
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, f1_score
+from sklearn.model_selection import GroupKFold
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
+
+from recognition.collector import METADATA_DEFAULTS
 
 
 @dataclass
@@ -24,8 +27,12 @@ class TrainingReport:
     model_path: Path
     classes: list[str]
     num_samples: int
-    accuracy: float
-    confusion_matrix: np.ndarray
+    validation_mode: str
+    validation_group: str | None
+    num_validation_samples: int
+    accuracy: float | None
+    macro_f1: float | None
+    confusion_matrix: np.ndarray | None
     classification_summary: str
 
 
@@ -52,6 +59,8 @@ def _train_single_csv(
     phase_name: str,
     base_csv: Path | None = None,
 ) -> TrainingReport:
+    if base_csv is not None and alphabet != "ASL":
+        raise ValueError("El dataset bootstrap solo corresponde a ASL.")
     user_exists = csv_path.exists() and csv_path.stat().st_size > 0
     base_exists = base_csv is not None and base_csv.exists() and base_csv.stat().st_size > 0
     if not user_exists and not base_exists:
@@ -60,8 +69,9 @@ def _train_single_csv(
             "Ejecuta primero: python -m app collect"
         )
 
-    user_df = pd.read_csv(csv_path) if user_exists else None
-    base_df = pd.read_csv(base_csv) if base_exists else None
+    csv_options = {"dtype": {key: str for key in METADATA_DEFAULTS}, "keep_default_na": False}
+    user_df = pd.read_csv(csv_path, **csv_options) if user_exists else None
+    base_df = pd.read_csv(base_csv, **csv_options) if base_exists else None
     if user_df is not None and base_df is not None:
         if "label" in user_df.columns and "label" in base_df.columns:
             user_labels = user_df["label"].astype(str).str.upper().unique()
@@ -76,37 +86,46 @@ def _train_single_csv(
             "Captura muestras con: python -m app collect"
         )
 
-    feature_cols = [c for c in df.columns if c != "label"]
+    feature_cols = [c for c in df.columns if c != "label" and c not in METADATA_DEFAULTS]
     X = df[feature_cols].to_numpy(dtype=np.float32)
     y = df["label"].astype(str).str.upper().to_numpy()
 
-    unique_classes, counts = np.unique(y, return_counts=True)
-    if len(unique_classes) < 2:
+    labels_sorted = np.unique(y).tolist()
+    if len(labels_sorted) < 2:
         raise ValueError(
             f"Se necesitan al menos 2 letras distintas en '{csv_path}' para entrenar "
-            f"(actualmente solo existe: {list(unique_classes)})."
+            f"(actualmente solo existe: {labels_sorted})."
         )
 
-    # División estratificada train/test si cada clase tiene al menos 2 muestras
-    if np.all(counts >= 5):
-        X_train, X_test, y_train, y_test = train_test_split(
-            X, y, test_size=0.2, random_state=42, stratify=y
-        )
-    elif np.all(counts >= 2):
-        X_train, X_test, y_train, y_test = train_test_split(
-            X, y, test_size=0.25, random_state=42, stratify=y
-        )
-    else:
-        X_train, X_test, y_train, y_test = X, X, y, y
-
-    pipeline = _build_classifier(classifier_type, len(X_train))
-    pipeline.fit(X_train, y_train)
-
-    y_pred = pipeline.predict(X_test)
-    acc = float(accuracy_score(y_test, y_pred))
-    labels_sorted = sorted(list(unique_classes))
-    cm = confusion_matrix(y_test, y_pred, labels=labels_sorted)
-    summary = classification_report(y_test, y_pred, labels=labels_sorted, zero_division=0)
+    validation_mode = "insufficient_for_independent_eval"
+    validation_group = None
+    num_validation_samples = 0
+    acc = macro_f1 = cm = None
+    summary = ""
+    for group_column in ("user_id", "session_id"):
+        if group_column not in df:
+            continue
+        group_ids = df[group_column].fillna("").str.strip()
+        known = group_ids.ne("").to_numpy()
+        groups = group_ids[known].to_numpy()
+        n_groups = len(np.unique(groups))
+        if n_groups < 2:
+            continue
+        X_eval, y_eval = X[known], y[known]
+        y_pred = np.empty_like(y_eval)
+        folds = GroupKFold(n_splits=min(n_groups, 5))
+        for train, test in folds.split(X_eval, y_eval, groups):
+            pipeline = _build_classifier(classifier_type, len(train))
+            pipeline.fit(X_eval[train], y_eval[train])
+            y_pred[test] = pipeline.predict(X_eval[test])
+        validation_mode = "group_kfold"
+        validation_group = group_column
+        num_validation_samples = len(y_eval)
+        acc = float(accuracy_score(y_eval, y_pred))
+        macro_f1 = float(f1_score(y_eval, y_pred, average="macro", zero_division=0))
+        cm = confusion_matrix(y_eval, y_pred, labels=labels_sorted)
+        summary = classification_report(y_eval, y_pred, labels=labels_sorted, zero_division=0)
+        break
 
     # Re-entrenar con el 100% de las muestras antes de persistir el modelo final
     final_pipeline = _build_classifier(classifier_type, len(X))
@@ -120,6 +139,7 @@ def _train_single_csv(
         "phase": phase_name,
         "feature_dim": X.shape[1],
         "accuracy": acc,
+        "validation_mode": validation_mode,
         "num_samples": int(len(X)),
     }
     joblib.dump(payload, model_path)
@@ -129,7 +149,11 @@ def _train_single_csv(
         model_path=model_path,
         classes=labels_sorted,
         num_samples=int(len(X)),
+        validation_mode=validation_mode,
+        validation_group=validation_group,
+        num_validation_samples=num_validation_samples,
         accuracy=acc,
+        macro_f1=macro_f1,
         confusion_matrix=cm,
         classification_summary=summary,
     )
@@ -186,4 +210,18 @@ def train_models(
         except ValueError as exc:
             print(f"[Aviso Fase 2] Se omite entrenamiento dinámico: {exc}")
 
+    report_path = Path(static_model_path).with_name("training_report.json")
+    model_reports = []
+    for report in reports:
+        model_report = asdict(report)
+        model_report["model_path"] = str(report.model_path)
+        model_report["confusion_matrix"] = (
+            report.confusion_matrix.tolist() if report.confusion_matrix is not None else None
+        )
+        model_reports.append(model_report)
+    report_path.write_text(
+        json.dumps({"alphabet": alphabet, "models": model_reports}, ensure_ascii=False, indent=2)
+        + "\n",
+        encoding="utf-8",
+    )
     return reports

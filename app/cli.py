@@ -102,8 +102,13 @@ def _ensure_recognition_ready(cfg: dict[str, Any], spec: dict[str, Any]) -> bool
         if not reports:
             raise RuntimeError("No se generó el reporte del modelo estático.")
         report = reports[0]
+        accuracy = (
+            f"Accuracy del modelo inicial: {report.accuracy:.2%}"
+            if report.accuracy is not None
+            else "Modelo inicial sin evaluación independiente"
+        )
         print(
-            f"[MediaPipe] Accuracy del modelo inicial: {report.accuracy:.2%}; "
+            f"[MediaPipe] {accuracy}; "
             f"clases: {', '.join(report.classes)}"
         )
         return static_model_path.exists()
@@ -250,6 +255,7 @@ def cmd_collect(args: argparse.Namespace) -> int:
 
     rec_cfg = recognition_profile(cfg, spec["code"])
     feat_cfg = cfg.get("features", {})
+    sample_metadata = {"user_id": args.user_id or "", "session_id": args.session_id or ""}
     collector = SampleCollector(
         static_csv_path=rec_cfg["dataset_csv"],
         dynamic_csv_path=rec_cfg["dynamic_dataset_csv"],
@@ -313,13 +319,15 @@ def cmd_collect(args: argparse.Namespace) -> int:
                     dyn_frames_buffer.append(primary.landmarks.copy())
                     if len(dyn_frames_buffer) >= dyn_win_frames:
                         collector.save_dynamic_sequence(
-                            current_letter, dyn_frames_buffer, handedness=primary.handedness
+                            current_letter, dyn_frames_buffer, handedness=primary.handedness,
+                            **sample_metadata,
                         )
                         dyn_frames_buffer.clear()
                         batch_captured += 1
                 else:
                     collector.save_static_sample(
-                        current_letter, primary.landmarks, handedness=primary.handedness
+                        current_letter, primary.landmarks, handedness=primary.handedness,
+                        **sample_metadata,
                     )
                     batch_captured += 1
 
@@ -434,6 +442,11 @@ def cmd_train(args: argparse.Namespace) -> int:
         print(f"Modelo guardado en : {rep.model_path}")
         print(f"Total de muestras  : {rep.num_samples}")
         print(f"Clases ({len(rep.classes)})       : {', '.join(rep.classes)}")
+        print(f"Modo de validación : {rep.validation_mode}")
+        if rep.accuracy is None:
+            continue
+        print(f"Grupo de evaluación: {rep.validation_group}")
+        print(f"Macro-F1           : {rep.macro_f1:.2%}")
         print(f"Accuracy validación: {rep.accuracy:.2%}\n")
         print("Matriz de Confusión (filas = real, columnas = predicción):")
         print(format_confusion_matrix(rep.classes, rep.confusion_matrix))
@@ -617,6 +630,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="Alfabeto a usar (ASL o LSM).",
     )
     p_collect.add_argument("--camera", type=int, default=None, help="Índice de cámara web.")
+    p_collect.add_argument("--user-id", help="Identificador seudónimo del participante.")
+    p_collect.add_argument("--session-id", help="Identificador de sesión de captura.")
     p_collect.add_argument("--max-frames", type=int, default=0, help=argparse.SUPPRESS)
     p_collect.set_defaults(func=cmd_collect)
 

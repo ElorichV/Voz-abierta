@@ -127,11 +127,12 @@ En Windows, antepón `.\.venv\Scripts\python.exe` en lugar de `python`.
 
 ## Entrena el modelo con tus señas (recomendado para LSM)
 
-El modelo inicial usa landmarks públicos de **ASL**. Muchas letras coinciden con LSM, pero no todas. Para tu alfabeto:
+El modelo inicial usa landmarks públicos de **ASL**. No sirve como modelo LSM. Para entrenar LSM:
 
 ```powershell
-.\.venv\Scripts\python.exe -m app collect --alphabet LSM
+.\.venv\Scripts\python.exe -m app collect --alphabet LSM --user-id participante_01 --session-id sesion_01
 .\.venv\Scripts\python.exe -m app train   --alphabet LSM
+.\.venv\Scripts\python.exe -m app web     --alphabet LSM
 ```
 
 | Alfabeto | Estáticas (Fase 1) | Dinámicas (Fase 2) |
@@ -139,7 +140,10 @@ El modelo inicial usa landmarks públicos de **ASL**. Muchas letras coinciden co
 | **ASL** | 24: `A–I, K–Y` | `J`, `Z` |
 | **LSM** | 21: `A B C D E F G H I L M N O P R S T U V W Y` | `J K Ñ Q X Z` |
 
-El entrenamiento imprime el accuracy de validación, el reporte por clase y la matriz de confusión.
+Repite la captura con distintos participantes y sesiones. El reporte `models/training_report.json`
+indica si la evaluación separó participantes (`user_id`) o, en su defecto, sesiones (`session_id`).
+Solo los registros con el identificador elegido participan en la evaluación. Si no hay al menos dos
+grupos, se guarda el modelo sin métricas de generalización. Los CSV antiguos se pueden seguir usando.
 
 ---
 
@@ -249,9 +253,9 @@ python -m app avatar            # visor en http://127.0.0.1:8765 (también: pyth
 
 Regenerar el modelo: `blender -b -P avatar/blender/build_avatar.py -- --out avatar/web/assets/avatar.glb`.
 
-Reentrenar configuraciones: `python -m avatar.train --hf-asl --csv data/landmarks_static.csv --csv-alphabet LSM`
+Reentrenar configuraciones: `python -m avatar.train --hf-asl --csv data/lsm_landmarks_static.csv --csv-alphabet LSM`
 (`--hf-asl` descarga el dataset público *ASL Static Landmarks v1*, CC-BY-4.0; el CSV propio sale de
-`python -m app collect`). Después: `python -m avatar.handshapes`.
+`python -m app collect --alphabet LSM`). Después: `python -m avatar.handshapes`.
 
 Ampliar el léxico desde un PDF: `python -m avatar.ingest_pdf diccionario.pdf --fuente "Manos con Voz (SEP/CONAPRED, 2011)"`.
 Las entradas sin `keyframes` se animan a partir de `descripcion_movimiento`.

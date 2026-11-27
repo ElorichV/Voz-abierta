@@ -5,6 +5,7 @@ __pycache__/
 .env
 output.wav
 models/*.joblib
+models/training_report.json
 models/mediapipe/*.task
 data/*.csv
 

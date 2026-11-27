@@ -35,6 +35,7 @@ from avatar.kinematics import (
     normalize_points,
     rotvec_matrix,
 )
+from features.landmarks import STATIC_FEATURE_DIM
 
 HF_ASL_REPO = "Siruyy/asl-static-landmarks-v1"
 HF_ASL_URL = "https://huggingface.co/datasets/" + HF_ASL_REPO + "/resolve/main/{name}"
@@ -167,7 +168,7 @@ def load_repo_csv(path: Path) -> dict[str, list[np.ndarray]]:
     import pandas as pd
 
     df = pd.read_csv(path)
-    feats = [c for c in df.columns if c != "label"]
+    feats = [f"f_{i}" for i in range(STATIC_FEATURE_DIM)]
     out: dict[str, list[np.ndarray]] = {}
     for label, grp in df.groupby("label"):
         out[str(label).upper()] = [r.reshape(21, 3) for r in grp[feats].to_numpy(dtype=float)]
