@@ -167,7 +167,10 @@ def test_ensure_recognition_ready_returns_false_when_loader_fails(
     capsys,
 ) -> None:
     _mock_model_downloads(monkeypatch, [])
+    monkeypatch.chdir(tmp_path)
     config = _recognition_config(tmp_path)
+    train_calls = []
+    monkeypatch.setattr(cli_module, "train_models", lambda **kwargs: train_calls.append(kwargs))
     monkeypatch.setattr(
         bootstrap_module,
         "load_hf_asl",
@@ -179,3 +182,4 @@ def test_ensure_recognition_ready_returns_false_when_loader_fails(
         {"code": "ASL", "static": ["A", "B"]},
     )
     assert "sin conexión" in capsys.readouterr().err
+    assert not train_calls
