@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Prueba del ciclo de vida del avatar</title>
+  <script type="importmap">
+    { "imports": { "three": "../avatar/web/vendor/three/three.module.js", "three/addons/": "../avatar/web/vendor/three/addons/" } }
+  </script>
+</head>
+<body>
+  <pre id="result">Ejecutando prueba WebGL...</pre>
+  <script type="module">
+    import { testAvatarViewerLifecycle } from './avatar_viewer.browser.js';
+    try {
+      const result = await testAvatarViewerLifecycle();
+      document.body.dataset.result = 'passed';
+      document.getElementById('result').textContent = JSON.stringify(result);
+    } catch (error) {
+      document.body.dataset.result = 'failed';
+      document.getElementById('result').textContent = error.stack;
+    }
+  </script>
+</body>
+</html>

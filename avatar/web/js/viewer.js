@@ -18,7 +18,7 @@ const MATERIAL_LOOK = {
 };
 
 export async function createAvatarViewer(container, { base = '', lexicon = false } = {}) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -29,7 +29,12 @@ export async function createAvatarViewer(container, { base = '', lexicon = false
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x23272f);
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  const environment = new RoomEnvironment();
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const environmentTarget = pmrem.fromScene(environment, 0.04);
+  scene.environment = environmentTarget.texture;
+  pmrem.dispose();
+  environment.dispose();
   scene.environmentIntensity = 0.55;
   const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 20);
   camera.position.set(0, 1.42, 1.9);
@@ -105,10 +110,13 @@ export async function createAvatarViewer(container, { base = '', lexicon = false
   let playing = false;
   let last = performance.now();
   let wasPlaying = false;
+  let disposed = false;
+  let animationFrame;
   const labelListeners = new Set();
   const endListeners = new Set();
 
   function playSequence(sequence) {
+    if (disposed) return null;
     timeline = buildTimeline(signer, sequence);
     clock = 0;
     playing = true;
@@ -122,7 +130,7 @@ export async function createAvatarViewer(container, { base = '', lexicon = false
   }
 
   function replay() {
-    if (!timeline) return false;
+    if (disposed || !timeline) return false;
     clock = 0;
     playing = true;
     wasPlaying = true;
@@ -134,6 +142,7 @@ export async function createAvatarViewer(container, { base = '', lexicon = false
   }
 
   function seek(nextTimeline, time) {
+    if (disposed) return null;
     if (nextTimeline) timeline = nextTimeline;
     if (!timeline) return null;
     playing = false;
@@ -149,11 +158,12 @@ export async function createAvatarViewer(container, { base = '', lexicon = false
     signer.prevPerp = null;
     signer.apply(poses);
     labelListeners.forEach((callback) => callback(poses.label));
-    renderer.render(scene, camera);
+    if (!disposed) renderer.render(scene, camera);
     return poses.label;
   }
 
   function frame(now) {
+    if (disposed) return;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (chest) {
@@ -168,6 +178,7 @@ export async function createAvatarViewer(container, { base = '', lexicon = false
       clock += dt * speed;
       poses = sampleTimeline(signer, timeline, clock);
       labelListeners.forEach((callback) => callback(poses.label));
+      if (disposed) return;
       if (clock > timeline.duration) {
         playing = false;
         if (wasPlaying) endListeners.forEach((callback) => callback());
@@ -178,14 +189,44 @@ export async function createAvatarViewer(container, { base = '', lexicon = false
     } else {
       poses = { R: signer.restPose('R'), L: signer.restPose('L') };
     }
+    if (disposed) return;
     signer.applySmoothed(poses, dt);
     controls.update();
     renderer.render(scene, camera);
-    requestAnimationFrame(frame);
+    animationFrame = requestAnimationFrame(frame);
   }
-  requestAnimationFrame(frame);
+  animationFrame = requestAnimationFrame(frame);
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    stop();
+    cancelAnimationFrame(animationFrame);
+    resizeObserver.disconnect();
+    controls.dispose();
+    labelListeners.clear();
+    endListeners.clear();
+    const resources = new Set();
+    scene.traverse((object) => {
+      if (object.geometry) resources.add(object.geometry);
+      if (object.shadow) resources.add(object.shadow);
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of materials.filter(Boolean)) {
+        resources.add(material);
+        for (const value of Object.values(material)) {
+          if (value?.isTexture) resources.add(value);
+        }
+      }
+    });
+    resources.forEach((resource) => resource.dispose());
+    scene.environment.dispose();
+    environmentTarget.dispose();
+    renderer.dispose();
+    renderer.domElement.remove();
+  }
 
   return {
+    dispose,
     signer,
     scene,
     camera,

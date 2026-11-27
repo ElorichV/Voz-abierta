@@ -162,6 +162,8 @@ Todo vive en [`config.yaml`](config.yaml): cámara, umbrales de MediaPipe, alfab
 
 La suite cubre la normalización de landmarks, las trayectorias dinámicas, el buffer de estabilidad, los gestos, el entrenamiento y el bootstrap. También prueba el handshake y los frames WebSocket, los límites HTTP, la validación de `Origin` y la integridad del GLB del avatar. Todo corre sin cámara ni GPU.
 
+Para probar el ciclo de vida del visor con WebGL, ejecuta desde la raíz `.\.venv\Scripts\python.exe -m http.server 8877 --bind 127.0.0.1` y abre `http://127.0.0.1:8877/tests/avatar_viewer.html`. El resultado debe indicar `"passed":true`. Esta prueba es independiente de pytest y comprueba reproducción, búsqueda, repetición y liberación de recursos. No llama a servicios externos. Al desmontar un visor creado con `createAvatarViewer`, llama a `viewer.dispose()` para cancelar su animación y liberar los recursos gráficos.
+
 ---
 
 ## Roadmap
