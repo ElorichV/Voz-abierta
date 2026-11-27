@@ -17,6 +17,7 @@ from capture.camera import CameraError, CameraStream, FPSCounter
 from recognition.bootstrap import ensure_bootstrap_static_csv
 from recognition.collector import SampleCollector, get_collection_guidance
 from recognition.predictor import SignPredictor
+from recognition.profiles import recognition_profile
 from recognition.trainer import format_confusion_matrix, train_models
 from speech.voice_adapter import SpeechOutput
 from text.buffer import StableTextBuffer
@@ -77,11 +78,11 @@ def _ensure_recognition_ready(cfg: dict[str, Any], spec: dict[str, Any]) -> bool
             if enabled:
                 ensure_model_downloaded(models_dir, filename)
 
-        rec_cfg = cfg.get("recognition", {})
-        static_model_path = Path(rec_cfg.get("model_path", "models/sign_classifier.joblib"))
+        rec_cfg = recognition_profile(cfg, spec["code"])
+        static_model_path = Path(rec_cfg["model_path"])
         if static_model_path.exists():
             return True
-        if not rec_cfg.get("bootstrap_public_dataset", False):
+        if not rec_cfg["bootstrap_public_dataset"]:
             return False
 
         print(
@@ -90,13 +91,11 @@ def _ensure_recognition_ready(cfg: dict[str, Any], spec: dict[str, Any]) -> bool
         )
         bootstrap_csv = ensure_bootstrap_static_csv(cfg, spec)
         reports = train_models(
-            static_csv=rec_cfg.get("dataset_csv", "data/landmarks_static.csv"),
-            dynamic_csv=rec_cfg.get("dynamic_dataset_csv", "data/landmarks_dynamic.csv"),
+            static_csv=rec_cfg["dataset_csv"],
+            dynamic_csv=rec_cfg["dynamic_dataset_csv"],
             static_model_path=static_model_path,
-            dynamic_model_path=rec_cfg.get(
-                "dynamic_model_path", "models/sign_dynamic_classifier.joblib"
-            ),
-            classifier_type=rec_cfg.get("classifier_type", "mlp"),
+            dynamic_model_path=rec_cfg["dynamic_model_path"],
+            classifier_type=rec_cfg["classifier_type"],
             alphabet=spec["code"],
             bootstrap_static_csv=bootstrap_csv,
         )
@@ -191,21 +190,22 @@ def _create_run_components(
     target_lang: str,
     async_playback: bool = True,
     *,
+    alphabet: str | None = None,
     warn_untrained: bool = True,
     frame_rate_hz: float | None = None,
     create_speech: bool = True,
 ) -> tuple[SignPredictor, StableTextBuffer, GeminiTextPostProcessor, SpeechOutput | None]:
     """Construye los componentes compartidos por los modos `run` y `web`."""
-    rec_cfg = cfg.get("recognition", {})
+    alphabet = (alphabet or cfg.get("alphabet", "ASL")).strip().upper()
+    rec_cfg = recognition_profile(cfg, alphabet)
     feat_cfg = cfg.get("features", {})
     txt_cfg = cfg.get("text", {})
     gem_cfg = cfg.get("gemini", {})
 
     predictor = SignPredictor(
-        static_model_path=rec_cfg.get("model_path", "models/sign_classifier.joblib"),
-        dynamic_model_path=rec_cfg.get(
-            "dynamic_model_path", "models/sign_dynamic_classifier.joblib"
-        ),
+        static_model_path=rec_cfg["model_path"],
+        dynamic_model_path=rec_cfg["dynamic_model_path"],
+        alphabet=alphabet,
         canonical_hand=feat_cfg.get("canonical_hand", "Right"),
         dynamic_window_frames=_dynamic_window_frame_count(cfg, frame_rate_hz),
         dynamic_min_motion=float(feat_cfg.get("dynamic_min_motion", 0.08)),
@@ -248,11 +248,11 @@ def cmd_collect(args: argparse.Namespace) -> int:
     spec = get_alphabet_spec(cfg, args.alphabet)
     _print_alphabet_summary(spec)
 
-    rec_cfg = cfg.get("recognition", {})
+    rec_cfg = recognition_profile(cfg, spec["code"])
     feat_cfg = cfg.get("features", {})
     collector = SampleCollector(
-        static_csv_path=rec_cfg.get("dataset_csv", "data/landmarks_static.csv"),
-        dynamic_csv_path=rec_cfg.get("dynamic_dataset_csv", "data/landmarks_dynamic.csv"),
+        static_csv_path=rec_cfg["dataset_csv"],
+        dynamic_csv_path=rec_cfg["dynamic_dataset_csv"],
         canonical_hand=feat_cfg.get("canonical_hand", "Right"),
     )
 
@@ -403,7 +403,7 @@ def cmd_train(args: argparse.Namespace) -> int:
     """Entrena los modelos de clasificación a partir de los CSV recolectados."""
     cfg = load_config(args.config)
     spec = get_alphabet_spec(cfg, args.alphabet)
-    rec_cfg = cfg.get("recognition", {})
+    rec_cfg = recognition_profile(cfg, spec["code"])
     clf_type = args.classifier or rec_cfg.get("classifier_type", "mlp")
 
     try:
@@ -414,12 +414,10 @@ def cmd_train(args: argparse.Namespace) -> int:
         ):
             bootstrap_csv = ensure_bootstrap_static_csv(cfg, spec)
         reports = train_models(
-            static_csv=rec_cfg.get("dataset_csv", "data/landmarks_static.csv"),
-            dynamic_csv=rec_cfg.get("dynamic_dataset_csv", "data/landmarks_dynamic.csv"),
-            static_model_path=rec_cfg.get("model_path", "models/sign_classifier.joblib"),
-            dynamic_model_path=rec_cfg.get(
-                "dynamic_model_path", "models/sign_dynamic_classifier.joblib"
-            ),
+            static_csv=rec_cfg["dataset_csv"],
+            dynamic_csv=rec_cfg["dynamic_dataset_csv"],
+            static_model_path=rec_cfg["model_path"],
+            dynamic_model_path=rec_cfg["dynamic_model_path"],
             classifier_type=clf_type,
             alphabet=spec["code"],
             bootstrap_static_csv=bootstrap_csv,
@@ -466,7 +464,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     target_lang = args.lang or sp_cfg.get("language", "es")
     predictor, text_buffer, gemini_proc, speech_out = _create_run_components(
-        cfg, target_lang, async_playback=not args.headless_benchmark
+        cfg, target_lang, async_playback=not args.headless_benchmark, alphabet=spec["code"]
     )
 
     try:

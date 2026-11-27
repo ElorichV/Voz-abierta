@@ -13,8 +13,13 @@ async function translate(text) {
 
 async function play(text) {
   const result = await translate(text);
-  $('glossText').textContent = result.glosa || '—';
+  showTranslation(result);
   viewer.playSequence(result.secuencia);
+}
+
+function showTranslation(result) {
+  $('glossText').textContent = result.glosa || '—';
+  $('draftNotice').hidden = !result.secuencia.some(sign => sign.revisado_por_interprete === false);
 }
 
 window.avatarPlay = play;
@@ -78,7 +83,7 @@ function installDebugHooks() {
   window.avatarSeek = async (text, time) => {
     if (text !== null) {
       const result = await translate(text);
-      $('glossText').textContent = result.glosa;
+      showTranslation(result);
       viewer.timeline = buildTimeline(viewer.signer, result.secuencia);
     }
     const label = viewer.seek(null, time);
@@ -131,6 +136,7 @@ async function init() {
         ],
       }]);
       $('glossText').textContent = name;
+      $('draftNotice').hidden = false;
     });
   $('status').textContent = `Avatar listo · ${Object.keys(lib.handshapes).length} configuraciones de mano`;
   const query = new URLSearchParams(location.search).get('text');

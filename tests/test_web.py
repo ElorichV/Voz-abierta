@@ -78,6 +78,7 @@ def test_unified_http_routes() -> None:
             assert response.status == 200
             assert "AULA_CONFIG" in index
             assert "DEMO_MODE:false" in index
+            assert 'RECOGNITION_ALPHABET:"ASL"' in index
             assert "FRAME_INTERVAL_MS:100" in index
             assert "CAPTURE_WIDTH:640" in index
 
@@ -97,6 +98,7 @@ def test_unified_http_routes() -> None:
         with urlopen(request) as response:
             translated = json.loads(response.read())
             assert translated["secuencia"]
+            assert translated["secuencia"][0]["revisado_por_interprete"] is False
             assert translated["animacion_url"] is None
 
         empty = Request(
@@ -263,12 +265,14 @@ def test_web_frame_thresholds_scale_from_camera_fps() -> None:
 
 def test_dynamic_window_scales_for_web_but_not_run(monkeypatch) -> None:
     dynamic_windows = []
+    models = []
 
     class Predictor:
         is_ready = True
 
         def __init__(self, **kwargs):
             dynamic_windows.append(kwargs["dynamic_window_frames"])
+            models.append((kwargs["alphabet"], kwargs["static_model_path"]))
 
     monkeypatch.setattr(cli_module, "SignPredictor", Predictor)
     monkeypatch.setattr(cli_module, "StableTextBuffer", lambda **kwargs: object())
@@ -278,12 +282,17 @@ def test_dynamic_window_scales_for_web_but_not_run(monkeypatch) -> None:
     cli_module._create_run_components(
         cfg,
         "es",
+        alphabet="LSM",
         frame_rate_hz=10,
         create_speech=False,
     )
     cli_module._create_run_components(cfg, "es", create_speech=False)
 
     assert dynamic_windows == [8, 25]
+    assert models == [
+        ("LSM", "models/lsm_sign_classifier.joblib"),
+        ("ASL", "models/sign_classifier.joblib"),
+    ]
 
 
 class FakeTracker:

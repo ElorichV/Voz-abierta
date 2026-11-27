@@ -164,6 +164,7 @@ class RecognitionSession:
         cfg: dict[str, Any],
         *,
         lang: str,
+        alphabet: str | None = None,
         no_voice: bool = False,
         emit: Callable[[dict[str, Any]], None] | None = None,
         tracker: Any | None = None,
@@ -193,6 +194,7 @@ class RecognitionSession:
                 cfg,
                 lang,
                 async_playback=True,
+                alphabet=alphabet,
                 warn_untrained=False,
                 frame_rate_hz=frame_rate_hz,
                 create_speech=False,
@@ -382,6 +384,9 @@ class UnifiedWebHandler(SimpleHTTPRequestHandler):
         needle = b'<script type="module" src="js/main.js"></script>'
         injection = (
             b"<script>window.AULA_CONFIG={DEMO_MODE:false,API_URL:'',"
+            b"RECOGNITION_ALPHABET:"
+            + json.dumps(self.alphabet).encode("ascii")
+            + b","
             b"FRAME_INTERVAL_MS:"
             + str(self.frame_interval_ms).encode("ascii")
             + b",CAPTURE_WIDTH:"
@@ -481,6 +486,7 @@ class UnifiedWebHandler(SimpleHTTPRequestHandler):
             session = RecognitionSession(
                 self.config,
                 lang=self.lang,
+                alphabet=spec["code"],
                 no_voice=self.no_voice,
                 speech_out=self.speech_out,
                 emit=lambda event: self._send_ws_frame(

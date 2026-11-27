@@ -86,7 +86,7 @@ flowchart LR
 - **Umbrales independientes del frame rate.** La web manda 10 cuadros/s y la webcam nativa lee 30. Los contadores de estabilidad y la ventana dinámica se reescalan (`web.frame_rate_hz`), así que un gesto dura lo mismo en ambos modos.
 - **Features invariantes.** Los landmarks se normalizan en traslación, escala y lateralidad: una mano izquierda se espeja a la canónica y la distancia a la cámara no afecta.
 - **Cero dependencias web nuevas.** El servidor HTTP y el WebSocket (RFC 6455) usan solo la biblioteca estándar, con validación de `Origin`, límites de tamaño y cabeceras JPEG verificadas antes de decodificar.
-- **Cold start resuelto.** Si no existe `models/sign_classifier.joblib`, se genera con el dataset público y espejado. Tus muestras de `collect` lo reemplazan letra por letra.
+- **Demo ASL.** Si no existe `models/asl_demo_classifier.joblib`, se genera con el dataset público y espejado. Tus muestras ASL de `collect` lo reemplazan letra por letra. El modo LSM usa otros archivos de datos y modelos y nunca carga el bootstrap ASL.
 
 ```text
 app/          CLI (collect · train · run · avatar · web) y servidor web unificado

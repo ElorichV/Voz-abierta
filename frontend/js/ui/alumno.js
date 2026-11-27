@@ -30,6 +30,7 @@ export function initAlumno(root, store, controller) {
     stageLiveText: $('[data-stage-live-text]', root),
     stageVideo: $('[data-stage-video]', root),
     stageAvatar: $('[data-stage-avatar]', root),
+    avatarDraft: $('[data-avatar-draft]', root),
 
     camera: $('[data-camera]', root),
     cameraViews: $$('[data-camera-view]', root),
@@ -66,6 +67,10 @@ export function initAlumno(root, store, controller) {
   };
 
   el.cameraDemoNote.hidden = !CONFIG.DEMO_MODE;
+  const mode = $('[data-recognition-mode]', root);
+  const modeLabel = CONFIG.RECOGNITION_ALPHABET === 'LSM' ? 'LSM' : 'Demo ASL';
+  mode.textContent = modeLabel;
+  mode.setAttribute('aria-label', `Modo de reconocimiento: ${modeLabel}`);
 
   // ---- Eventos propios del panel ---------------------------------------------
   el.speedButtons.forEach((button) => {
@@ -91,6 +96,9 @@ export function initAlumno(root, store, controller) {
     showView(el.stageViews, 'data-stage-view', hasAvatar || hasVideo ? '' : view === 'ready' ? 'unavailable' : view);
     el.stageVideo.hidden = !hasVideo;
     el.stageAvatar.hidden = !hasAvatar;
+    el.avatarDraft.hidden = !hasAvatar || !last.secuencia.some(
+      (sign) => sign.revisado_por_interprete === false,
+    );
     if (hasVideo && el.stageVideo.getAttribute('src') !== last.animationUrl) {
       el.stageVideo.src = last.animationUrl;
       el.stageVideo.playbackRate = Number(s.speed);

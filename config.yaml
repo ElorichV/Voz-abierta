@@ -1,6 +1,6 @@
 # Configuración global del prototipo de Traductor de Lenguaje de Señas a Voz
 
-alphabet: "ASL"  # Opciones preconfiguradas: "ASL" (por defecto) o "LSM"
+alphabet: "ASL"  # ASL = Demo ASL; LSM = modelo de tesis, sin bootstrap ASL
 
 alphabets:
   ASL:
@@ -96,12 +96,20 @@ features:
 recognition:
   samples_per_letter: 150
   dynamic_sequences_per_letter: 20
-  dataset_csv: "data/landmarks_static.csv"
-  dynamic_dataset_csv: "data/landmarks_dynamic.csv"
-  model_path: "models/sign_classifier.joblib"
-  dynamic_model_path: "models/sign_dynamic_classifier.joblib"
   classifier_type: "mlp"        # "mlp" (MLPClassifier) o "knn" (KNeighborsClassifier)
-  bootstrap_public_dataset: true # Dataset público de landmarks ASL, CC-BY-4.0
+  profiles:
+    ASL:
+      dataset_csv: "data/landmarks_static.csv"
+      dynamic_dataset_csv: "data/landmarks_dynamic.csv"
+      model_path: "models/asl_demo_classifier.joblib"
+      dynamic_model_path: "models/asl_demo_dynamic_classifier.joblib"
+      bootstrap_public_dataset: true # Dataset público de landmarks ASL, CC-BY-4.0
+    LSM:
+      dataset_csv: "data/lsm_landmarks_static.csv"
+      dynamic_dataset_csv: "data/lsm_landmarks_dynamic.csv"
+      model_path: "models/lsm_classifier.joblib"
+      dynamic_model_path: "models/lsm_dynamic_classifier.joblib"
+      bootstrap_public_dataset: false
 
 text:
   stability_frames: 12          # N frames consecutivos estables para aceptar una letra

@@ -10,6 +10,8 @@ const DEFAULTS = {
   /** true = respuestas simuladas y panel «Demo» visible. */
   DEMO_MODE: true,
 
+  RECOGNITION_ALPHABET: 'ASL',
+
   /** URL base del backend en Python (la define el equipo de backend). */
   API_URL: '',
 

@@ -194,12 +194,17 @@ class Lexicon:
                 sequence.append({"tipo": "sena", "glosa": entry.get("glosa", tok), "token": tok,
                                  "termino": entry["termino"], "duracion": entry.get("duracion", 1.0),
                                  "keyframes": entry["keyframes"],
+                                 "revisado_por_interprete": entry.get("revisado_por_interprete") is True,
                                  "fuente": entry.get("fuente_oficial")})
             else:
                 letters = self.fingerspell(tok)
                 if letters:
                     sequence.append({"tipo": "deletreo", "glosa": "dm-" + tok, "token": tok,
-                                     "letras": letters})
+                                     "letras": letters,
+                                     "revisado_por_interprete": all(
+                                         letter.get("revisado_por_interprete") is True
+                                         for letter in letters
+                                     )})
         return {"texto": text, "glosa": " ".join(tokens), "tokens_clave": tokens, "secuencia": sequence}
 
 

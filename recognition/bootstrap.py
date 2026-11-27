@@ -54,6 +54,8 @@ def ensure_bootstrap_static_csv(
     loader: Callable[[Path], dict[str, list[np.ndarray]]] | None = None,
 ) -> Path:
     """Crea el CSV público estático una vez y conserva las filas ya existentes."""
+    if spec["code"] != "ASL":
+        raise ValueError("El dataset bootstrap solo corresponde a ASL.")
     output = Path(out_path)
     if output.exists():
         return output

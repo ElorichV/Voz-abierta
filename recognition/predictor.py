@@ -37,11 +37,13 @@ class SignPredictor:
         canonical_hand: str = "Right",
         dynamic_window_frames: int = 25,
         dynamic_min_motion: float = 0.08,
+        alphabet: str | None = None,
     ) -> None:
         self.static_model_path = Path(static_model_path)
         self.dynamic_model_path = Path(dynamic_model_path)
         self.canonical_hand = canonical_hand
         self.dynamic_min_motion = dynamic_min_motion
+        self.alphabet = alphabet
 
         self.trajectory_buffer = TrajectoryBuffer(
             maxlen=dynamic_window_frames,
@@ -59,7 +61,7 @@ class SignPredictor:
         """Recarga los modelos desde disco si existen."""
         if self.static_model_path.exists():
             try:
-                payload = joblib.load(self.static_model_path)
+                payload = self._load_payload(self.static_model_path)
                 self._static_model = payload["model"]
                 self._static_classes = list(payload.get("classes", []))
                 logger.info(
@@ -73,7 +75,7 @@ class SignPredictor:
 
         if self.dynamic_model_path.exists():
             try:
-                payload = joblib.load(self.dynamic_model_path)
+                payload = self._load_payload(self.dynamic_model_path)
                 self._dynamic_model = payload["model"]
                 self._dynamic_classes = list(payload.get("classes", []))
                 logger.info(
@@ -86,6 +88,12 @@ class SignPredictor:
                     "No se pudo cargar modelo dinámico %s: %s", self.dynamic_model_path, exc
                 )
                 self._dynamic_model = None
+
+    def _load_payload(self, path: Path) -> dict:
+        payload = joblib.load(path)
+        if self.alphabet is not None and payload.get("alphabet") != self.alphabet:
+            raise ValueError(f"El modelo no corresponde al alfabeto {self.alphabet}.")
+        return payload
 
     @property
     def is_ready(self) -> bool:
@@ -162,4 +170,3 @@ class SignPredictor:
 
         pred = str(pipeline.predict(X)[0])
         return pred, 1.0
-

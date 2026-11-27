@@ -10,6 +10,7 @@ import numpy as np
 import app.cli as cli_module
 import recognition.bootstrap as bootstrap_module
 from recognition.bootstrap import build_bootstrap_rows
+from recognition.profiles import recognition_profile
 from recognition.trainer import _train_single_csv
 
 
@@ -183,3 +184,18 @@ def test_ensure_recognition_ready_returns_false_when_loader_fails(
     )
     assert "sin conexión" in capsys.readouterr().err
     assert not train_calls
+
+
+def test_lsm_profile_never_bootstraps_the_asl_dataset(tmp_path, monkeypatch) -> None:
+    _mock_model_downloads(monkeypatch, [])
+    config = _recognition_config(tmp_path)
+    config["recognition"]["profiles"] = {
+        "LSM": {"model_path": tmp_path / "lsm.joblib", "bootstrap_public_dataset": True},
+    }
+    calls = []
+    monkeypatch.setattr(cli_module, "ensure_bootstrap_static_csv", lambda *args: calls.append(args))
+    monkeypatch.setattr(cli_module, "train_models", lambda **kwargs: calls.append(kwargs))
+
+    assert recognition_profile(config, "ASL")["bootstrap_public_dataset"] is True
+    assert not cli_module._ensure_recognition_ready(config, {"code": "LSM", "static": ["A"]})
+    assert calls == []
