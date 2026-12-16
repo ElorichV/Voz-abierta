@@ -15,6 +15,8 @@ Todo corre en una laptop, sin GPU y sin mandar video a la nube.
 
 </div>
 
+> **Ecosistema Voz Abierta:** Este repositorio corresponde al **prototipo traductor bidireccional en vivo** (ejecución local con Python + MediaPipe + Three.js para el AI Hackathon por México × Clara). ¿Buscas la plataforma web de práctica y validación comunitaria en la nube? Visita el proyecto hermano: [**Voz Abierta Studio (AWS Amplify Gen 2)**](https://github.com/ElorichV/Voz-abierta-AWS-Hackathon).
+
 ---
 
 ## El problema
