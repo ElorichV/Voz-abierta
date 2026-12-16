@@ -130,7 +130,9 @@ export class Signer {
   }
 
   restPose(side) {
-    return { pos: mirrorVec(LOCATIONS.reposo, side), rot: this.orientation(side, 'lado', 'abajo'),
+    const base = mirrorVec(LOCATIONS.reposo, side);
+    if (side === 'L') base.add(V(0.012, -0.015, -0.01));
+    return { pos: base, rot: this.orientation(side, 'lado', 'abajo'),
              shape: 'plana', shapeB: null, shapeT: 0 };
   }
 
@@ -334,15 +336,79 @@ export class Signer {
     }
   }
 
+  applyUpperBody(poses, meta) {
+    const upperBones = ['spine1', 'chest', 'neck', 'head', 'clavicle_R', 'clavicle_L'];
+    const setEuler = (name, rx, ry, rz) => {
+      const b = this.bones[name];
+      if (!b || !this.rest[name]) return;
+      b.quaternion.copy(this.rest[name].local).multiply(
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'XYZ')),
+      );
+    };
+
+    if (!meta || typeof meta.timeSec !== 'number') {
+      for (const name of upperBones) {
+        if (this.bones[name] && this.rest[name]) {
+          this.bones[name].quaternion.copy(this.rest[name].local);
+        }
+      }
+      this.bones.spine1?.updateMatrixWorld(true);
+      return;
+    }
+
+    const t = meta.timeSec;
+    const active = Boolean(meta.active);
+    const rPos = poses.R?.pos || LOCATIONS.reposo;
+    const lPos = poses.L?.pos || mirrorVec(LOCATIONS.reposo, 'L');
+    const rRaise = THREE.MathUtils.clamp((rPos.y - 1.05) / 0.55, 0, 1);
+    const lRaise = THREE.MathUtils.clamp((lPos.y - 1.05) / 0.55, 0, 1);
+    const rFwd = THREE.MathUtils.clamp((rPos.z - 0.16) / 0.25, 0, 1);
+    const lFwd = THREE.MathUtils.clamp((lPos.z - 0.16) / 0.25, 0, 1);
+
+    // Respiración y balanceo no armónico suave para evitar rigidez de estatua
+    const breath = Math.sin(t * 1.45) * 0.010 + Math.sin(t * 0.55) * 0.005;
+    const swayY = Math.sin(t * 0.43) * 0.014;
+    const swayZ = Math.sin(t * 0.61) * 0.009;
+    const focusX = active
+      ? THREE.MathUtils.clamp((rPos.x * rRaise + lPos.x * lRaise) * 0.18, -0.055, 0.055)
+      : 0;
+    const leanX = active ? THREE.MathUtils.clamp((rRaise + lRaise) * 0.016, 0, 0.028) : 0;
+
+    setEuler('spine1', breath * 0.45 + leanX * 0.5, swayY * 0.6 + focusX * 0.4, swayZ * 0.5);
+    setEuler('chest', breath + leanX, swayY + focusX * 0.7, swayZ);
+
+    // Clavículas reactivas a la altura y proyección hacia adelante de cada brazo (máx ~7°)
+    const maxClav = 7 * DEG;
+    const clavR_z = THREE.MathUtils.clamp(rRaise * 0.10, 0, maxClav);
+    const clavR_y = THREE.MathUtils.clamp(-rFwd * 0.06, -maxClav, 0);
+    const clavL_z = THREE.MathUtils.clamp(-lRaise * 0.10, -maxClav, 0);
+    const clavL_y = THREE.MathUtils.clamp(lFwd * 0.06, 0, maxClav);
+    setEuler('clavicle_R', 0, clavR_y, clavR_z);
+    setEuler('clavicle_L', 0, clavL_y, clavL_z);
+
+    // Micro-movimiento orgánico de cuello y cabeza acompañando la seña o el reposo
+    const headIdleYaw = Math.sin(t * 0.37) * 0.022;
+    const headIdlePitch = Math.sin(t * 0.85) * 0.010;
+    const headSignYaw = active ? THREE.MathUtils.clamp(-rPos.x * rRaise * 0.12, -0.07, 0.07) : 0;
+    const headSignPitch = active ? THREE.MathUtils.clamp((1.45 - rPos.y) * rRaise * 0.06, -0.04, 0.04) : 0;
+    setEuler('neck', headIdlePitch * 0.4 + headSignPitch * 0.4, headIdleYaw * 0.4 + headSignYaw * 0.4, swayZ * -0.4);
+    setEuler('head', headIdlePitch + headSignPitch, headIdleYaw + headSignYaw, Math.sin(t * 0.29) * 0.012);
+
+    this.bones.spine1?.updateMatrixWorld(true);
+  }
+
   // Igual que apply(), pero cada articulación sigue a su objetivo con un filtro críticamente
   // amortiguado (independiente de los FPS): sin saltos ni temblores entre fotogramas clave.
-  applySmoothed(poses, dt, tau = 0.075) {
+  applySmoothed(poses, dt, tau = 0.085, meta = null) {
     if (!this.smoothBones) {
-      this.smoothBones = Object.keys(this.bones).filter(n => /_(R|L)$/.test(n));
+      const upper = ['spine1', 'chest', 'neck', 'head', 'clavicle_R', 'clavicle_L']
+        .filter(n => this.bones[n]);
+      const arms = Object.keys(this.bones).filter(n => /_(R|L)$/.test(n) && !upper.includes(n));
+      this.smoothBones = [...upper, ...arms];
     }
     const prev = this.prevQ;
     this.dt = Math.min(dt, 0.1);
-    this.apply(poses);
+    this.apply(poses, meta);
     this.dt = 0;
     if (prev) {
       const a = 1 - Math.exp(-dt / tau);
@@ -351,7 +417,8 @@ export class Signer {
     this.prevQ = Object.fromEntries(this.smoothBones.map(n => [n, this.bones[n].quaternion.clone()]));
   }
 
-  apply(poses) {
+  apply(poses, meta = null) {
+    this.applyUpperBody(poses, meta);
     for (const side of ['R', 'L']) {
       const p = poses[side];
       this.solveArmOrganic(side, p.pos, p.rot);
@@ -383,17 +450,22 @@ function movementOffset(mov, u, side) {
 // Convierte la respuesta de /api/translate en una línea de tiempo de poses.
 export function buildTimeline(signer, sequence) {
   const clips = [];
-  let t = 0.3;
-  const TRANS = 0.45; // transición entre señas
-  const HOLD = 0.3;   // pausa en la pose final para que cada seña se lea con claridad
-  const push = (label, frames, useTrained = false) => {
+  let t = 0.25;
+  const HOLD = 0.22;   // pausa breve en la pose final para mantener fluidez sin perder lectura
+  let prevRPos = signer.restPose('R').pos;
+  const push = (label, frames, useTrained = false, customHold = HOLD) => {
     // frames: [{t, R, L}] con t relativo
-    const start = t + TRANS;
+    const firstR = signer.poseFor('R', frames[0]?.R, useTrained).pos;
+    const dist = prevRPos.distanceTo(firstR);
+    const trans = THREE.MathUtils.clamp(0.24 + 0.50 * dist, 0.24, 0.46);
+    const start = t + trans;
     for (const f of frames) {
-      clips.push({ t: start + f.t, label, R: signer.poseFor('R', f.R, useTrained), L: f.L ? signer.poseFor('L', f.L) : null,
+      const poseR = signer.poseFor('R', f.R, useTrained);
+      clips.push({ t: start + f.t, label, R: poseR, L: f.L ? signer.poseFor('L', f.L) : null,
                    movR: f.R?.mov, movL: f.L?.mov });
+      prevRPos = poseR.pos;
     }
-    t = start + frames[frames.length - 1].t + HOLD;
+    t = start + frames[frames.length - 1].t + customHold;
   };
   for (const item of sequence) {
     if (item.tipo === 'sena') {
@@ -401,16 +473,14 @@ export function buildTimeline(signer, sequence) {
     } else {
       for (const L of item.letras) {
         const h = { shape: L.shape, loc: 'deletreo', palma: L.palma, dedos: L.dedos };
-        const dur = L.mov ? 0.65 : 0.42;
+        const dur = L.mov ? 0.62 : 0.38;
         const frames = [{ t: 0, R: h }, { t: dur, R: { ...h, mov: L.mov } }];
-        const before = t;
-        push(`${item.glosa} · ${L.letra}`, frames, L.usar_orientacion_entrenada);
-        t = before + 0.3 + dur + 0.12; // deletreo fluido pero legible
+        push(`${item.glosa} · ${L.letra}`, frames, L.usar_orientacion_entrenada, 0.12);
       }
     }
   }
-  clips.push({ t: t + 0.6, label: '', R: signer.restPose('R'), L: null });
-  return { clips, duration: t + 0.8 };
+  clips.push({ t: t + 0.55, label: '', R: signer.restPose('R'), L: null });
+  return { clips, duration: t + 0.75 };
 }
 
 export function sampleTimeline(signer, tl, time) {

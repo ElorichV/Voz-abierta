@@ -28,7 +28,21 @@ export async function createAvatarViewer(container, { base = '', lexicon = false
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x23272f);
+  const bgCanvas = document.createElement('canvas');
+  bgCanvas.width = 512;
+  bgCanvas.height = 512;
+  const bgCtx = bgCanvas.getContext('2d');
+  if (bgCtx) {
+    const grad = bgCtx.createRadialGradient(256, 215, 24, 256, 256, 360);
+    grad.addColorStop(0, '#243147');
+    grad.addColorStop(0.55, '#172033');
+    grad.addColorStop(1, '#0f172a');
+    bgCtx.fillStyle = grad;
+    bgCtx.fillRect(0, 0, 512, 512);
+  }
+  const bgTexture = new THREE.CanvasTexture(bgCanvas);
+  bgTexture.colorSpace = THREE.SRGBColorSpace;
+  scene.background = bgTexture;
   const environment = new RoomEnvironment();
   const pmrem = new THREE.PMREMGenerator(renderer);
   const environmentTarget = pmrem.fromScene(environment, 0.04);
@@ -54,10 +68,10 @@ export async function createAvatarViewer(container, { base = '', lexicon = false
   key.shadow.camera.top = 1;
   key.shadow.camera.bottom = -1;
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0xdfe8ff, 0.6);
+  const fill = new THREE.DirectionalLight(0xe8f0ff, 0.78);
   fill.position.set(-1.6, 1.6, 1.4);
   scene.add(fill);
-  const rim = new THREE.DirectionalLight(0x9ec1ff, 1.3);
+  const rim = new THREE.DirectionalLight(0x9ec1ff, 1.45);
   rim.position.set(-1.5, 2.0, -1.5);
   scene.add(rim);
 
@@ -103,7 +117,6 @@ export async function createAvatarViewer(container, { base = '', lexicon = false
   scene.add(gltf.scene);
 
   const signer = new Signer(gltf.scene, lib);
-  const chest = signer.bones.chest;
   let timeline = null;
   let clock = 0;
   let speed = 1;
@@ -166,13 +179,6 @@ export async function createAvatarViewer(container, { base = '', lexicon = false
     if (disposed) return;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    if (chest) {
-      const breath = Math.sin(now / 1000 * 1.6) * 0.006;
-      chest.quaternion.copy(signer.rest.chest.local).multiply(
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(breath, 0, 0)),
-      );
-      chest.updateMatrixWorld(true);
-    }
     let poses;
     if (timeline && playing) {
       clock += dt * speed;
@@ -190,7 +196,7 @@ export async function createAvatarViewer(container, { base = '', lexicon = false
       poses = { R: signer.restPose('R'), L: signer.restPose('L') };
     }
     if (disposed) return;
-    signer.applySmoothed(poses, dt);
+    signer.applySmoothed(poses, dt, 0.085, { timeSec: now / 1000, active: Boolean(timeline && playing) });
     controls.update();
     renderer.render(scene, camera);
     animationFrame = requestAnimationFrame(frame);
@@ -219,6 +225,7 @@ export async function createAvatarViewer(container, { base = '', lexicon = false
       }
     });
     resources.forEach((resource) => resource.dispose());
+    bgTexture.dispose();
     scene.environment.dispose();
     environmentTarget.dispose();
     renderer.dispose();
