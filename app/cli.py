@@ -260,6 +260,7 @@ def cmd_collect(args: argparse.Namespace) -> int:
         static_csv_path=rec_cfg["dataset_csv"],
         dynamic_csv_path=rec_cfg["dynamic_dataset_csv"],
         canonical_hand=feat_cfg.get("canonical_hand", "Right"),
+        raw_landmarks_dir=None if args.no_npy else rec_cfg.get("raw_landmarks_dir"),
     )
 
     all_letters: list[str] = spec["static"] + spec["dynamic"]
@@ -320,6 +321,7 @@ def cmd_collect(args: argparse.Namespace) -> int:
                     if len(dyn_frames_buffer) >= dyn_win_frames:
                         collector.save_dynamic_sequence(
                             current_letter, dyn_frames_buffer, handedness=primary.handedness,
+                            modality=args.modality,
                             **sample_metadata,
                         )
                         dyn_frames_buffer.clear()
@@ -327,6 +329,7 @@ def cmd_collect(args: argparse.Namespace) -> int:
                 else:
                     collector.save_static_sample(
                         current_letter, primary.landmarks, handedness=primary.handedness,
+                        modality=args.modality,
                         **sample_metadata,
                     )
                     batch_captured += 1
@@ -632,6 +635,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_collect.add_argument("--camera", type=int, default=None, help="Índice de cámara web.")
     p_collect.add_argument("--user-id", help="Identificador seudónimo del participante.")
     p_collect.add_argument("--session-id", help="Identificador de sesión de captura.")
+    p_collect.add_argument(
+        "--modality",
+        choices=["static_letter", "dynamic_letter", "classroom_sign"],
+        default=None,
+        help="Modalidad registrada en manifest.csv para exportación .npy zero-video.",
+    )
+    p_collect.add_argument(
+        "--no-npy",
+        action="store_true",
+        help="Desactiva la exportación paralela de .npy y manifest.csv.",
+    )
     p_collect.add_argument("--max-frames", type=int, default=0, help=argparse.SUPPRESS)
     p_collect.set_defaults(func=cmd_collect)
 

@@ -10,6 +10,7 @@ def recognition_profile(config: dict[str, Any], alphabet: str) -> dict[str, Any]
     profile = {
         "dataset_csv": f"data/{prefix}landmarks_static.csv",
         "dynamic_dataset_csv": f"data/{prefix}landmarks_dynamic.csv",
+        "raw_landmarks_dir": f"data/{'lsm_raw_landmarks' if lsm else 'demo_asl'}",
         "model_path": f"models/{prefix}sign_classifier.joblib",
         "dynamic_model_path": f"models/{prefix}sign_dynamic_classifier.joblib",
         "bootstrap_public_dataset": False,

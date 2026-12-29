@@ -132,7 +132,7 @@ En Windows, antepón `.\.venv\Scripts\python.exe` en lugar de `python`.
 El modelo inicial usa landmarks públicos de **ASL**. No sirve como modelo LSM. Para entrenar LSM:
 
 ```powershell
-.\.venv\Scripts\python.exe -m app collect --alphabet LSM --user-id participante_01 --session-id sesion_01
+.\.venv\Scripts\python.exe -m app collect --alphabet LSM --user-id S01 --session-id SES_01
 .\.venv\Scripts\python.exe -m app train   --alphabet LSM
 .\.venv\Scripts\python.exe -m app web     --alphabet LSM
 ```
@@ -142,10 +142,18 @@ El modelo inicial usa landmarks públicos de **ASL**. No sirve como modelo LSM. 
 | **ASL** | 24: `A–I, K–Y` | `J`, `Z` |
 | **LSM** | 21: `A B C D E F G H I L M N O P R S T U V W Y` | `J K Ñ Q X Z` |
 
-Repite la captura con distintos participantes y sesiones. El reporte `models/training_report.json`
-indica si la evaluación separó participantes (`user_id`) o, en su defecto, sesiones (`session_id`).
-Solo los registros con el identificador elegido participan en la evaluación. Si no hay al menos dos
-grupos, se guarda el modelo sin métricas de generalización. Los CSV antiguos se pueden seguir usando.
+Repite la captura con distintos participantes y sesiones. Además de los CSV tabulares, `collect`
+guarda automáticamente secuencias normalizadas `.npy` de forma `(T, 63)` (`float32`, **zero-video**:
+nunca se almacena video ni imágenes) bajo `data/lsm_raw_landmarks/{signer_id}/{session_id}/` junto
+con su índice `manifest.csv` (`sample_id,signer_id,session_id,label,modality,handedness,num_frames,npy_path`).
+El perfil de demostración ASL queda aislado en `data/demo_asl/`. Puedes desactivar el guardado `.npy`
+con `--no-npy` o fijar la modalidad con `--modality classroom_sign`.
+
+Todo el pipeline de captura, entrenamiento e inferencia está diseñado para ejecutarse en **CPU local
+sin GPU dedicada**. El reporte `models/training_report.json` indica si la evaluación separó
+participantes (`user_id`) o, en su defecto, sesiones (`session_id`). Solo los registros con el
+identificador elegido participan en la evaluación. Si no hay al menos dos grupos, se guarda el
+modelo sin métricas de generalización. Los CSV antiguos se pueden seguir usando.
 
 ---
 
