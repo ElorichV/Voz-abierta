@@ -1,0 +1,24 @@
+{
+  "timestamp_utc": "2026-12-31T03:32:05+00:00",
+  "alphabet": "ASL",
+  "model_ready": true,
+  "frame_source": "synthetic_640x480",
+  "warmup_frames": 5,
+  "frames_measured": 40,
+  "hardware": {
+    "os": "Windows-10-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+    "cpu_count": 8,
+    "ram_total_gb": 15.66,
+    "python": "3.11.17"
+  },
+  "metrics": {
+    "fps_avg": 13.55,
+    "frame_ms_avg": 73.83,
+    "frame_ms_p50": 65.18,
+    "frame_ms_p95": 140.59,
+    "rss_start_mb": 350.26,
+    "rss_peak_mb": 358.71,
+    "rss_end_mb": 358.71
+  }
+}

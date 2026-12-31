@@ -432,6 +432,8 @@ def cmd_train(args: argparse.Namespace) -> int:
             classifier_type=clf_type,
             alphabet=spec["code"],
             bootstrap_static_csv=bootstrap_csv,
+            validation_strategy=getattr(args, "validation_strategy", "group_kfold"),
+            export_confusion_png=bool(getattr(args, "save_confusion_png", False)),
         )
     except Exception as exc:
         _print_mediapipe_install_hint(exc)
@@ -453,6 +455,8 @@ def cmd_train(args: argparse.Namespace) -> int:
         print(f"Accuracy validación: {rep.accuracy:.2%}\n")
         print("Matriz de Confusión (filas = real, columnas = predicción):")
         print(format_confusion_matrix(rep.classes, rep.confusion_matrix))
+        if rep.confusion_matrix_png:
+            print(f"Matriz PNG guardada: {rep.confusion_matrix_png}")
         print("\nDetalle por clase:")
         print(rep.classification_summary)
 
@@ -665,6 +669,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-bootstrap",
         action="store_true",
         help="Entrena solo con las muestras CSV propias.",
+    )
+    p_train.add_argument(
+        "--validation-strategy",
+        choices=["group_kfold", "leave_one_group_out"],
+        default="group_kfold",
+        help="Estrategia de validación independiente por firmante/sesión.",
+    )
+    p_train.add_argument(
+        "--save-confusion-png",
+        action="store_true",
+        help="Exporta la matriz de confusión como imagen PNG junto al modelo.",
     )
     p_train.set_defaults(func=cmd_train)
 

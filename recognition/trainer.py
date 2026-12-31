@@ -10,7 +10,7 @@ import joblib
 import numpy as np
 import pandas as pd
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, f1_score
-from sklearn.model_selection import GroupKFold
+from sklearn.model_selection import GroupKFold, LeaveOneGroupOut
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
@@ -34,6 +34,61 @@ class TrainingReport:
     macro_f1: float | None
     confusion_matrix: np.ndarray | None
     classification_summary: str
+    confusion_matrix_png: str | None = None
+
+
+VALID_VALIDATION_STRATEGIES = ("group_kfold", "leave_one_group_out")
+
+
+def save_confusion_matrix_png(
+    classes: list[str],
+    cm: np.ndarray,
+    output_path: str | Path,
+    title: str = "Matriz de Confusión",
+) -> Path:
+    """Exporta la matriz de confusión como imagen PNG headless (sin requerir ventana)."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    out = Path(output_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    n = max(1, len(classes))
+    fig_size = max(5.5, min(14.0, 0.55 * n + 2.5))
+    fig, ax = plt.subplots(figsize=(fig_size, fig_size * 0.85))
+    im = ax.imshow(cm, interpolation="nearest", cmap="Blues")
+    fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+
+    ax.set(
+        xticks=np.arange(len(classes)),
+        yticks=np.arange(len(classes)),
+        xticklabels=classes,
+        yticklabels=classes,
+        ylabel="Etiqueta real",
+        xlabel="Predicción",
+        title=title,
+    )
+    plt.setp(ax.get_xticklabels(), rotation=45, ha="right", rotation_mode="anchor")
+
+    thresh = float(cm.max()) / 2.0 if cm.size else 0.0
+    for row_i in range(cm.shape[0]):
+        for col_j in range(cm.shape[1]):
+            val = int(cm[row_i, col_j])
+            ax.text(
+                col_j,
+                row_i,
+                str(val),
+                ha="center",
+                va="center",
+                color="white" if val > thresh else "black",
+                fontsize=max(6, min(10, int(120 / n))),
+            )
+
+    fig.tight_layout()
+    fig.savefig(out, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return out
 
 
 def _build_classifier(classifier_type: str = "mlp", num_samples: int = 100) -> Pipeline:
@@ -58,7 +113,13 @@ def _train_single_csv(
     alphabet: str,
     phase_name: str,
     base_csv: Path | None = None,
+    validation_strategy: str = "group_kfold",
 ) -> TrainingReport:
+    if validation_strategy not in VALID_VALIDATION_STRATEGIES:
+        raise ValueError(
+            f"validation_strategy inválida: '{validation_strategy}'. "
+            f"Opciones: {VALID_VALIDATION_STRATEGIES}."
+        )
     if base_csv is not None and alphabet != "ASL":
         raise ValueError("El dataset bootstrap solo corresponde a ASL.")
     user_exists = csv_path.exists() and csv_path.stat().st_size > 0
@@ -113,12 +174,16 @@ def _train_single_csv(
             continue
         X_eval, y_eval = X[known], y[known]
         y_pred = np.empty_like(y_eval)
-        folds = GroupKFold(n_splits=min(n_groups, 5))
+        if validation_strategy == "leave_one_group_out":
+            folds = LeaveOneGroupOut()
+            validation_mode = "leave_one_group_out"
+        else:
+            folds = GroupKFold(n_splits=min(n_groups, 5))
+            validation_mode = "group_kfold"
         for train, test in folds.split(X_eval, y_eval, groups):
             pipeline = _build_classifier(classifier_type, len(train))
             pipeline.fit(X_eval[train], y_eval[train])
             y_pred[test] = pipeline.predict(X_eval[test])
-        validation_mode = "group_kfold"
         validation_group = group_column
         num_validation_samples = len(y_eval)
         acc = float(accuracy_score(y_eval, y_pred))
@@ -179,11 +244,18 @@ def train_models(
     classifier_type: str = "mlp",
     alphabet: str = "ASL",
     bootstrap_static_csv: str | Path | None = None,
+    validation_strategy: str = "group_kfold",
+    export_confusion_png: bool = False,
 ) -> list[TrainingReport]:
     """
     Entrena el modelo estático (Fase 1) y, si existen suficientes datos dinámicos,
     también entrena el modelo dinámico (Fase 2).
     """
+    if validation_strategy not in VALID_VALIDATION_STRATEGIES:
+        raise ValueError(
+            f"validation_strategy inválida: '{validation_strategy}'. "
+            f"Opciones: {VALID_VALIDATION_STRATEGIES}."
+        )
     reports: list[TrainingReport] = []
 
     static_report = _train_single_csv(
@@ -193,6 +265,7 @@ def train_models(
         alphabet=alphabet,
         phase_name="Fase 1 (Letras Estáticas)",
         base_csv=Path(bootstrap_static_csv) if bootstrap_static_csv is not None else None,
+        validation_strategy=validation_strategy,
     )
     reports.append(static_report)
 
@@ -205,10 +278,25 @@ def train_models(
                 classifier_type=classifier_type,
                 alphabet=alphabet,
                 phase_name="Fase 2 (Letras Dinámicas)",
+                validation_strategy=validation_strategy,
             )
             reports.append(dyn_report)
         except ValueError as exc:
             print(f"[Aviso Fase 2] Se omite entrenamiento dinámico: {exc}")
+
+    if export_confusion_png:
+        for report in reports:
+            if report.confusion_matrix is not None:
+                png_path = report.model_path.with_name(
+                    f"{report.model_path.stem}_confusion_matrix.png"
+                )
+                save_confusion_matrix_png(
+                    report.classes,
+                    report.confusion_matrix,
+                    png_path,
+                    title=f"{alphabet} — {report.phase} ({report.validation_mode})",
+                )
+                report.confusion_matrix_png = str(png_path)
 
     report_path = Path(static_model_path).with_name("training_report.json")
     model_reports = []

@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Voz Abierta — Propuesta de Tesis de Maestría (2027)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&family=Atkinson+Hyperlegible+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0b1020;
+      --surface: #131b31;
+      --surface-2: #1a2442;
+      --border: rgba(148, 163, 184, 0.22);
+      --text: #f8fafc;
+      --muted: #cbd5e1;
+      --accent: #38bdf8;
+      --accent-2: #34d399;
+      --warm: #fbbf24;
+      --font-sans: 'Atkinson Hyperlegible Next', system-ui, -apple-system, sans-serif;
+      --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .deck { position: relative; width: 100vw; height: 100vh; }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      padding: 4.5vh 6vw 8vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(16px);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      background:
+        radial-gradient(circle at 86% 14%, rgba(56, 189, 248, 0.12), transparent 42%),
+        radial-gradient(circle at 12% 86%, rgba(52, 211, 153, 0.10), transparent 38%),
+        var(--bg);
+    }
+
+    .slide.active { opacity: 1; pointer-events: auto; transform: translateY(0); }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 0.75rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .eyebrow::before { content: ""; width: 24px; height: 2px; background: var(--accent); display: inline-block; }
+
+    h1 { font-size: clamp(2.5rem, 5vw, 4.2rem); font-weight: 800; line-height: 1.08; letter-spacing: -0.02em; margin-bottom: 1rem; }
+    h2 { font-size: clamp(1.85rem, 3.2vw, 2.75rem); font-weight: 800; line-height: 1.15; letter-spacing: -0.015em; margin-bottom: 1.1rem; }
+    h3 { font-size: 1.15rem; font-weight: 700; margin-bottom: 0.45rem; color: var(--text); }
+    p.lead { font-size: clamp(1.1rem, 1.65vw, 1.42rem); color: var(--muted); line-height: 1.5; max-width: 68ch; }
+
+    .accent { color: var(--accent); }
+    .accent-2 { color: var(--accent-2); }
+    .warm { color: var(--warm); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.35rem; margin-top: 1.25rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.15rem; margin-top: 1.25rem; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin-top: 1.25rem; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 15px;
+      padding: 1.25rem 1.4rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .card--highlight { background: linear-gradient(145deg, rgba(56, 189, 248, 0.14), rgba(19, 27, 49, 0.95)); border-color: rgba(56, 189, 248, 0.45); }
+    .card--green { background: linear-gradient(145deg, rgba(52, 211, 153, 0.13), rgba(19, 27, 49, 0.95)); border-color: rgba(52, 211, 153, 0.45); }
+    .card--warm { background: linear-gradient(145deg, rgba(251, 191, 36, 0.12), rgba(19, 27, 49, 0.95)); border-color: rgba(251, 191, 36, 0.42); }
+
+    .stat { font-size: clamp(1.95rem, 3.2vw, 2.85rem); font-weight: 800; line-height: 1; color: var(--accent); margin-bottom: 0.2rem; }
+    .stat--green { color: var(--accent-2); }
+    .stat--warm { color: var(--warm); }
+
+    .card p, .card li { font-size: 0.98rem; color: var(--muted); line-height: 1.46; }
+    ul.clean { list-style: none; display: flex; flex-direction: column; gap: 0.55rem; }
+    ul.clean li { position: relative; padding-left: 1.3rem; }
+    ul.clean li::before { content: "→"; position: absolute; left: 0; color: var(--accent-2); font-weight: 700; }
+
+    .pill-row { display: flex; flex-wrap: wrap; gap: 0.55rem; margin-top: 1.2rem; }
+    .pill {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      padding: 0.35rem 0.78rem;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .pill--accent { background: rgba(56, 189, 248, 0.15); border-color: rgba(56, 189, 248, 0.45); color: #e0f2fe; }
+    .pill--green { background: rgba(52, 211, 153, 0.15); border-color: rgba(52, 211, 153, 0.45); color: #d1fae5; }
+
+    .quote-banner {
+      margin-top: 1.25rem;
+      padding: 1.15rem 1.45rem;
+      border-left: 4px solid var(--accent-2);
+      background: rgba(52, 211, 153, 0.08);
+      border-radius: 0 12px 12px 0;
+      font-size: 1.08rem;
+      line-height: 1.48;
+      color: var(--text);
+    }
+
+    .step-badge {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 0.22rem 0.55rem;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent);
+      align-self: flex-start;
+      margin-bottom: 0.25rem;
+    }
+
+    .source-note { margin-top: 1rem; font-size: 0.8rem; color: #94a3b8; font-family: var(--font-mono); }
+
+    table.data-table { width: 100%; border-collapse: collapse; margin-top: 0.8rem; font-size: 0.94rem; }
+    table.data-table th, table.data-table td { border: 1px solid var(--border); padding: 0.6rem 0.8rem; text-align: left; }
+    table.data-table th { background: rgba(56, 189, 248, 0.12); color: #e0f2fe; font-weight: 700; }
+    table.data-table td { color: var(--muted); }
+
+    .controls {
+      position: fixed; bottom: 0; left: 0; right: 0; height: 52px; padding: 0 2rem;
+      display: flex; align-items: center; justify-content: space-between;
+      background: rgba(11, 16, 32, 0.92); backdrop-filter: blur(8px);
+      border-top: 1px solid var(--border); z-index: 20;
+    }
+    .controls__brand { font-size: 0.88rem; font-weight: 700; color: var(--muted); }
+    .controls__nav { display: flex; align-items: center; gap: 0.55rem; }
+    .btn {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 0.36rem 0.8rem; font-family: var(--font-sans); font-size: 0.84rem;
+      cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:hover { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); }
+    .counter { font-family: var(--font-mono); font-size: 0.84rem; color: var(--muted); min-width: 54px; text-align: center; }
+    .progress { position: fixed; top: 0; left: 0; height: 4px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width 0.25s ease; z-index: 30; }
+
+    @media (max-width: 900px) {
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+      .slide { overflow-y: auto; justify-content: flex-start; padding-top: 2rem; }
+    }
+
+    @media print {
+      @page { size: landscape; margin: 0; }
+      html, body { overflow: visible; height: auto; background: var(--bg); }
+      .controls, .progress { display: none !important; }
+      .deck { position: static; height: auto; width: auto; }
+      .slide {
+        position: relative; opacity: 1 !important; pointer-events: auto; transform: none !important;
+        page-break-after: always; break-after: page; height: 100vh; width: 100vw;
+        -webkit-print-color-adjust: exact; print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="progress" id="progress"></div>
+  <main class="deck" id="deck">
+
+    <!-- SLIDE 1: PORTADA -->
+    <section class="slide active" data-title="Portada">
+      <div class="eyebrow">Propuesta de Tesis de Maestría · Registro Enero 2027</div>
+      <h1>Voz <span class="accent">Abierta</span></h1>
+      <p class="lead">
+        Asistente bidireccional <strong class="accent-2">offline-first y zero-video</strong> en tiempo real
+        entre la Lengua de Señas Mexicana (LSM) y el español para el aula regular.
+      </p>
+      <div class="pill-row">
+        <span class="pill pill--accent">Design Science Research (Enfoque Mixto)</span>
+        <span class="pill pill--green">CPU Local · Sin GPU dedicada</span>
+        <span class="pill">Privacidad por diseño: solo landmarks .npy</span>
+        <span class="pill">Licencia MIT · Prototipo ya funcional</span>
+      </div>
+      <p class="source-note" style="margin-top: 2.2rem;">
+        Axel Linares · Último Cuatrimestre de Maestría (Inicio: 16 de enero de 2027) · github.com/ElorichV/Voz-abierta
+      </p>
+    </section>
+
+    <!-- SLIDE 2: EL POR QUE / PROBLEMATICA -->
+    <section class="slide" data-title="Problemática en México">
+      <div class="eyebrow">01 · El Por Qué (Justificación Social y Legal)</div>
+      <h2>Una brecha real en el aula que <span class="warm">la tecnología asistiva</span> debe cerrar</h2>
+      <div class="grid-3">
+        <div class="card card--highlight">
+          <div class="stat">7.16 M</div>
+          <h3>Discapacidad en México</h3>
+          <p>5.7% de la población nacional (Censo INEGI 2020), donde audición y comunicación están entre las principales barreras escolares.</p>
+        </div>
+        <div class="card card--warm">
+          <div class="stat stat--warm">19%</div>
+          <h3>Analfabetismo (15+ años)</h3>
+          <p>Brecha educativa en personas con discapacidad y/o condición mental agravada por la falta de atención en su lengua natural.</p>
+        </div>
+        <div class="card card--green">
+          <div class="stat stat--green">Art. 2º</div>
+          <h3>LSM: Lengua Nacional</h3>
+          <p>CPEUM Art. 2º y LGIPD garantizan el derecho a ajustes razonables y educación inclusiva, pero faltan intérpretes en aula.</p>
+        </div>
+      </div>
+      <div class="quote-banner">
+        <strong>Postura ética explícita:</strong> Voz Abierta es una herramienta de apoyo (ajuste razonable complementario);
+        <em>jamás sustituye a un intérprete certificado de LSM</em>.
+      </div>
+      <p class="source-note">Fuentes: INEGI Panorama Sociodemográfico 2020 · CPEUM Art. 2º · Ley General para la Inclusión de las Personas con Discapacidad (LGIPD).</p>
+    </section>
+
+    <!-- SLIDE 3: BRECHA ESTADO DEL ARTE -->
+    <section class="slide" data-title="Brecha en el Estado del Arte">
+      <div class="eyebrow">02 · Revisión Preliminar (2020–2026)</div>
+      <h2>Por qué se requiere una <span class="accent">propuesta propia para LSM</span></h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Limitaciones en trabajos previos</h3>
+          <ul class="clean">
+            <li>Predominio de <strong>ASL (inglés) o DGS (alemana)</strong>; muy pocos corpus abiertos de LSM.</li>
+            <li>Modelos de video crudo (I3D, Transformers pesados) que exigen GPU dedicada y miles de clips.</li>
+            <li>Sistemas <strong>unidireccionales</strong>: o reconocen señas o generan avatar, rara vez ambos en una pantalla de aula.</li>
+            <li>Riesgos de privacidad al transmitir rostros y video continuo a servicios en la nube.</li>
+          </ul>
+        </div>
+        <div class="card card--highlight">
+          <h3>Aporte concreto de Voz Abierta</h3>
+          <ul class="clean">
+            <li><strong>Bidireccionalidad en una vista:</strong> Maestro → Avatar 3D LSM y Alumno → Cámara → Voz.</li>
+            <li><strong>Ligereza en CPU:</strong> landmarks geométricos normalizados (MediaPipe Tasks + scikit-learn).</li>
+            <li><strong>Evaluación sin fuga de datos:</strong> separación estricta por firmante (<code>GroupKFold</code> / <code>LeaveOneGroupOut</code>).</li>
+            <li><strong>Trazabilidad ética:</strong> catálogo con procedencia y estado <code>pendiente_interprete</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: PREGUNTA, HIPOTESIS Y OBJETIVOS -->
+    <section class="slide" data-title="Pregunta, Hipótesis y Objetivos">
+      <div class="eyebrow">03 · Planteamiento Científico</div>
+      <h2>Pregunta de investigación, <span class="accent-2">hipótesis</span> y objetivos medibles</h2>
+      <div class="quote-banner" style="margin-top: 0.4rem;">
+        <strong>Pregunta:</strong> ¿En qué medida un asistente bidireccional offline-first basado en landmarks geométricos y un avatar 3D articulado permite una comunicación funcional de aula en LSM, con precisión <em>signer-independent</em> y latencia utilizable en CPU estándar?
+      </div>
+      <div class="grid-2">
+        <div class="card card--highlight">
+          <h3>Hipótesis y Objetivo General</h3>
+          <p><strong>Hipótesis:</strong> Es posible alcanzar Macro-F1 ≥ 0.80 en dactilología estática (sujetos no vistos), latencia seña→voz &lt; 2 s en CPU y comprensibilidad ≥ 3.5/5 en señas núcleo evaluadas por intérpretes.</p>
+          <p style="margin-top: 0.4rem;"><strong>Objetivo general:</strong> Diseñar, implementar y evaluar un prototipo bidireccional local-first de apoyo comunicativo LSM ↔ español para el aula.</p>
+        </div>
+        <div class="card card--green">
+          <h3>4 Objetivos Específicos</h3>
+          <ul class="clean">
+            <li>Consolidar un pipeline de captura <em>zero-video</em> (<code>.npy</code> + <code>manifest.csv</code>) y un corpus LSM anonimizado.</li>
+            <li>Evaluar clasificadores estáticos y dinámicos bajo <code>GroupKFold</code> / <code>LeaveOneGroupOut</code> por firmante.</li>
+            <li>Validar 28 señas núcleo de aula en el avatar 3D con rúbrica de intérpretes certificados.</li>
+            <li>Medir desempeño real en CPU (FPS, RAM, latencia) y usabilidad mediante escala SUS.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: METODOLOGIA MIXTA -->
+    <section class="slide" data-title="Metodología Mixta (DSR)">
+      <div class="eyebrow">04 · Enfoque Metodológico</div>
+      <h2>Investigación aplicada bajo <span class="accent">Design Science Research</span> (Enfoque Mixto)</h2>
+      <div class="grid-2">
+        <div class="card card--highlight">
+          <span class="step-badge">COMPONENTE CUANTITATIVO</span>
+          <h3>Evaluación Experimental Reproducible</h3>
+          <ul class="clean">
+            <li><strong>Clasificador LSM:</strong> Accuracy, Macro-F1 y matriz de confusión PNG por sujeto no visto (<code>GroupKFold</code> y <code>LeaveOneGroupOut</code>).</li>
+            <li><strong>Rendimiento CPU:</strong> FPS promedio, latencia media/p50/p95 y RAM RSS (<code>scripts/benchmark_cpu.py</code>).</li>
+            <li><strong>Usabilidad:</strong> Cuestionario estandarizado <strong>SUS (System Usability Scale)</strong> en escenarios de aula simulados.</li>
+          </ul>
+        </div>
+        <div class="card card--green">
+          <span class="step-badge" style="color: var(--accent-2); background: rgba(52,211,153,0.16);">COMPONENTE CUALITATIVO</span>
+          <h3>Co-diseño y Validación Lingüística</h3>
+          <ul class="clean">
+            <li><strong>Entrevistas semiestructuradas:</strong> intérpretes certificados, docentes regulares/USAER y adultos sordos.</li>
+            <li><strong>Rúbrica Likert (1–5):</strong> legibilidad de mano, naturalidad del movimiento, rasgos no manuales y fidelidad al significado.</li>
+            <li><strong>Ética:</strong> consentimiento informado explícito, pseudónimos (<code>S01..S15</code>) y cero video almacenado.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: ARQUITECTURA ZERO-VIDEO -->
+    <section class="slide" data-title="Arquitectura del Prototipo">
+      <div class="eyebrow">05 · Arquitectura Local-First &amp; Zero-Video</div>
+      <h2>El video <span class="accent-2">jamás sale del equipo</span> ni se guarda en disco</h2>
+      <div class="grid-2">
+        <div class="card card--highlight">
+          <span class="step-badge">ALUMNO → MAESTRO (SEÑA A VOZ)</span>
+          <ul class="clean">
+            <li><strong>Percepción:</strong> MediaPipe Tasks (<code>HandLandmarker</code> 21 pts + <code>FaceLandmarker</code> blendshapes + <code>PoseLandmarker</code>).</li>
+            <li><strong>Normalización invariante:</strong> relativa a la muñeca, escalada y espejada (mano izquierda ↔ derecha).</li>
+            <li><strong>Almacenamiento:</strong> vectores <code>float32</code> de forma <code>(T, 63)</code> en <code>.npy</code> + <code>manifest.csv</code> con <code>signer_id</code> y <code>session_id</code>.</li>
+            <li><strong>Salida:</strong> buffer estable anti-repetición → texto editable → Coqui TTS offline.</li>
+          </ul>
+        </div>
+        <div class="card card--green">
+          <span class="step-badge" style="color: var(--accent-2); background: rgba(52,211,153,0.16);">MAESTRO → ALUMNO (ESPAÑOL A AVATAR 3D)</span>
+          <ul class="clean">
+            <li><strong>Entrada:</strong> texto o dictado del docente en español.</li>
+            <li><strong>Traducción a glosa:</strong> léxico LSM separado en modo <em>Demo ASL</em> vs <em>Tesis LSM</em> con trazabilidad.</li>
+            <li><strong>Avatar 3D (54 huesos):</strong> MakeHuman CC0 en Three.js con IK orgánica, límites anatómicos y anticolisión corporal.</li>
+            <li><strong>Control de aula:</strong> velocidades 0.5x / 1x, encuadres y etiquetas <code>pendiente_interprete</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 7: EVIDENCIA TECNICA YA LOGRADA -->
+    <section class="slide" data-title="Evidencia Técnica Actual">
+      <div class="eyebrow">06 · Línea Base Medida (Antes de Iniciar el Cuatrimestre)</div>
+      <h2>Prototipo <span class="accent">ya construido, probado y medido</span> en CPU real</h2>
+      <div class="grid-4">
+        <div class="card card--green">
+          <div class="stat stat--green">70</div>
+          <h3>Pruebas en verde</h3>
+          <p>Suite <code>pytest</code> determinista sin cámara ni GPU (normalización, LOGO, zero-video, WebSocket y GLB).</p>
+        </div>
+        <div class="card card--highlight">
+          <div class="stat">13.55</div>
+          <h3>FPS en CPU</h3>
+          <p>Media de <code>73.83 ms</code> por frame (p50: <code>65.18 ms</code>, p95: <code>140.59 ms</code>), superando los 10 Hz de la web.</p>
+        </div>
+        <div class="card card--warm">
+          <div class="stat stat--warm">358 MB</div>
+          <h3>RAM pico (RSS)</h3>
+          <p>Ejecutando simultáneamente manos, rostro y pose en laptop de 8 núcleos / 15.66 GB sin GPU.</p>
+        </div>
+        <div class="card">
+          <div class="stat">28</div>
+          <h3>Señas núcleo aula</h3>
+          <p>Catalogadas en <code>classroom_core_lsm.json</code> (12 listas para demo offline de 5 min), todas con estado honesto.</p>
+        </div>
+      </div>
+      <p class="source-note">Fuente: medición local reproducible mediante <code>scripts/benchmark_cpu.py</code> → <code>docs/cpu_benchmark_report.md</code> (Python 3.11.17, Windows).</p>
+    </section>
+
+    <!-- SLIDE 8: ESTRATEGIA DE MUESTREO -->
+    <section class="slide" data-title="Muestreo y Comunidad">
+      <div class="eyebrow">07 · Trabajo de Campo y Muestreo</div>
+      <h2>Muestreo intencional y bola de nieve <span class="accent-2">viable en un cuatrimestre</span></h2>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Perfil / Fuente</th>
+            <th>Tamaño objetivo</th>
+            <th>Instrumento</th>
+            <th>Propósito en la Tesis</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Firmantes voluntarios LSM</strong></td>
+            <td>10 – 15 personas (≥ 2 sesiones)</td>
+            <td>Captura zero-video (<code>.npy</code> + <code>manifest.csv</code>)</td>
+            <td>Entrenar y validar <code>GroupKFold</code> / <code>LeaveOneGroupOut</code></td>
+          </tr>
+          <tr>
+            <td><strong>Intérpretes certificados LSM</strong></td>
+            <td>2 – 3 evaluadores</td>
+            <td>Rúbrica Likert 1–5 + entrevista</td>
+            <td>Validar 28 señas núcleo y rasgos no manuales</td>
+          </tr>
+          <tr>
+            <td><strong>Docentes / usuarios prueba</strong></td>
+            <td>8 – 12 participantes</td>
+            <td>Escenario guiado + encuesta SUS</td>
+            <td>Medir usabilidad y percepción en aula real/simulada</td>
+          </tr>
+          <tr>
+            <td><strong>Fuentes documentales</strong></td>
+            <td><em>Manos con Voz</em> (2011) + corpus abiertos</td>
+            <td>Catálogo SQLite con procedencia</td>
+            <td>Respaldo documental y línea base reproducible</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="source-note">Asociaciones objetivo: UNSM, AIT-LS, Dilo en Señas, CoPeSor y áreas universitarias de inclusión (USAER/CAM).</p>
+    </section>
+
+    <!-- SLIDE 9: CRONOGRAMA CUATRIMESTRE -->
+    <section class="slide" data-title="Cronograma Ene-Abr 2027">
+      <div class="eyebrow">08 · Plan de Ejecución (Último Cuatrimestre)</div>
+      <h2>Del registro al <span class="accent">examen de grado</span> en 16 semanas</h2>
+      <div class="grid-4">
+        <div class="card">
+          <span class="step-badge">ENERO 2027</span>
+          <h3>Registro y Ética</h3>
+          <p>Aprobación del protocolo con asesor, carta de consentimiento informado y primer contacto formal con asociaciones LSM.</p>
+        </div>
+        <div class="card card--highlight">
+          <span class="step-badge">FEBRERO 2027</span>
+          <h3>Datos e Intérpretes</h3>
+          <p>Captura consentida de firmantes (<code>S01..S15</code>) y sesión de validación de las 28 señas núcleo en el avatar 3D.</p>
+        </div>
+        <div class="card card--green">
+          <span class="step-badge" style="color: var(--accent-2); background: rgba(52,211,153,0.16);">MARZO 2027</span>
+          <h3>Experimentos y Cap. 4–5</h3>
+          <p>Corrida formal LOGO/GroupKFold, matrices PNG, pruebas SUS y redacción completa de resultados y discusión.</p>
+        </div>
+        <div class="card card--warm">
+          <span class="step-badge" style="color: var(--warm); background: rgba(251,191,36,0.16);">ABRIL 2027</span>
+          <h3>Revisión y Defensa</h3>
+          <p>Observaciones del comité, versión final PDF con apéndices reproducibles y ensayo de defensa con demo offline.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 10: DEMO OFFLINE Y PREGUNTAS -->
+    <section class="slide" data-title="Demo Offline y Cierre">
+      <div class="eyebrow">09 · Demostración Offline (5 Minutos)</div>
+      <h2>Guion de demo <span class="accent-2">sin Wi-Fi</span> y preguntas al asesor</h2>
+      <div class="grid-2">
+        <div class="card card--highlight">
+          <h3>Recorrido en vivo (Laptop ThinkPad L15)</h3>
+          <ul class="clean">
+            <li><strong>1. Maestro → Avatar 3D:</strong> <code>hola</code>, <code>gracias</code>, <code>maestro</code>, <code>escuela</code>, <code>entender</code>, <code>ayudar</code>, <code>baño</code>.</li>
+            <li><strong>2. Alumno → Voz offline:</strong> detección local de mano, rostro y pose mostrando vectores numéricos sin grabar video.</li>
+            <li><strong>3. Evidencia reproducible:</strong> <code>docs/cpu_benchmark_report.md</code> y reporte de matriz de confusión PNG.</li>
+          </ul>
+        </div>
+        <div class="card card--green">
+          <h3>Decisiones que busco validar con mi asesor</h3>
+          <ul class="clean">
+            <li>Confirmar el alcance final (dactilología LSM + 28 señas núcleo de aula).</li>
+            <li>Aprobar el formato de consentimiento informado y número mínimo de firmantes.</li>
+            <li>Validar la estructura de 5 capítulos bajo <em>Design Science Research</em>.</li>
+          </ul>
+          <p class="source-note" style="margin-top: 0.9rem;">Axel Linares · github.com/ElorichV/Voz-abierta · Licencia MIT</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="controls" aria-label="Controles de presentación">
+    <div class="controls__brand">Voz Abierta · Propuesta de Tesis de Maestría (2027)</div>
+    <div class="controls__nav">
+      <button class="btn" id="prevBtn" type="button">← Anterior</button>
+      <span class="counter" id="counter">1 / 10</span>
+      <button class="btn" id="nextBtn" type="button">Siguiente →</button>
+      <button class="btn" id="fsBtn" type="button" title="Pantalla completa (F)">Pantalla completa</button>
+      <button class="btn" id="printBtn" type="button" title="Exportar a PDF (Ctrl+P)">Exportar PDF</button>
+    </div>
+  </footer>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    const counter = document.getElementById('counter');
+    const progress = document.getElementById('progress');
+    let current = 0;
+
+    function show(index) {
+      current = Math.max(0, Math.min(slides.length - 1, index));
+      slides.forEach((s, i) => s.classList.toggle('active', i === current));
+      counter.textContent = `${current + 1} / ${slides.length}`;
+      progress.style.width = `${((current + 1) / slides.length) * 100}%`;
+    }
+
+    document.getElementById('prevBtn').addEventListener('click', () => show(current - 1));
+    document.getElementById('nextBtn').addEventListener('click', () => show(current + 1));
+    document.getElementById('printBtn').addEventListener('click', () => window.print());
+    document.getElementById('fsBtn').addEventListener('click', () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); show(current + 1); }
+      else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); show(current - 1); }
+      else if (e.key === 'Home') show(0);
+      else if (e.key === 'End') show(slides.length - 1);
+      else if (e.key.toLowerCase() === 'f') {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+        else document.exitFullscreen?.();
+      }
+    });
+
+    show(0);
+  </script>
+</body>
+</html>
